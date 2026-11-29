@@ -37,7 +37,7 @@ class ShadowUpliftEvaluator:
         self.scope = scope
 
     def evaluate(self, target_action_id: str, placement: str, *,
-                 synthetic: bool = False) -> dict[str, Any]:
+                 synthetic: bool = False, transaction: Any = None) -> dict[str, Any]:
         if target_action_id not in ACTION_REGISTRY or target_action_id == CONTROL:
             raise GrowthConflict("shadow model requires a registered treatment")
         if not 2 <= len(placement) <= 100:
@@ -210,4 +210,4 @@ class ShadowUpliftEvaluator:
                 "shadow_treatment_fraction": sum(choices[s] is TREATMENT_LABEL for _, s, _ in held) / n,
             })
 
-        return self.store.run(self.scope, inspect)
+        return inspect(transaction) if transaction is not None else self.store.run(self.scope, inspect)
