@@ -1,0 +1,143 @@
+name: Native Android product visual review
+on:
+  push:
+    branches: [docs/native-mobile-visual-review]
+    paths: ['.github/workflows/native-mobile-visual-review.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capture:
+    if: github.ref == 'refs/heads/docs/native-mobile-visual-review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.12"
+      - name: Install product and build native Android debug app
+        env:
+          EXPO_PUBLIC_GROWTHEVO_API: http://127.0.0.1:8765
+          CI: '1'
+        run: |
+          set -euo pipefail
+          python -m pip install -e '.[web]'
+          cd apps/mobile
+          npm ci
+          npm run typecheck
+          npx expo prebuild --platform android --no-install
+          cd android
+          ./gradlew :app:assembleDebug --no-daemon -PreactNativeArchitectures=x86_64
+      - name: Boot Android emulator
+        run: |
+          set -euo pipefail
+          sudo chmod a+rw /dev/kvm
+          sdkmanager 'system-images;android-35;google_apis;x86_64'
+          echo no | avdmanager create avd --force --name growthevo-review --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
+          "$ANDROID_HOME/emulator/emulator" -avd growthevo-review -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot > /tmp/emulator.log 2>&1 &
+          adb wait-for-device
+          for attempt in $(seq 1 120); do
+            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell wm size 1080x2340
+          adb shell wm density 420
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+      - name: Run native app with isolated demo API
+        env:
+          EXPO_PUBLIC_GROWTHEVO_API: http://127.0.0.1:8765
+          CI: '1'
+        run: |
+          set -euo pipefail
+          GROWTHEVO_MODE=demo growthevo-web --host 127.0.0.1 --port 8765 >/tmp/native-demo.log 2>&1 &
+          api=$!
+          (cd apps/mobile && npx expo start --localhost --port 8081) >/tmp/native-metro.log 2>&1 &
+          metro=$!
+          trap 'kill "$api" "$metro" 2>/dev/null || true' EXIT
+          for port in 8765 8081; do
+            for attempt in $(seq 1 60); do
+              if curl -fsS "http://127.0.0.1:$port/$(if [ "$port" = 8765 ]; then echo api/growth/customer-directory; else echo status; fi)" >/dev/null; then break; fi
+              sleep 1
+            done
+          done
+          adb reverse tcp:8765 tcp:8765
+          adb reverse tcp:8081 tcp:8081
+          adb install -r apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          adb shell am start -n ai.growthevo.mobile/.MainActivity
+          python - <<'PY'
+          import json, os, re, struct, subprocess, time
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+
+          root = Path("docs/assets/product/native-mobile")
+          root.mkdir(parents=True, exist_ok=True)
+
+          def adb(*args):
+              return subprocess.check_output(["adb", *args])
+
+          def nodes():
+              adb("shell", "uiautomator", "dump", "/sdcard/window.xml")
+              return list(ET.fromstring(adb("shell", "cat", "/sdcard/window.xml")).iter("node"))
+
+          def wait(label, timeout=180):
+              end = time.monotonic() + timeout
+              while time.monotonic() < end:
+                  try:
+                      for node in nodes():
+                          if label in node.get("text", "") or label in node.get("content-desc", ""):
+                              return node
+                  except (subprocess.CalledProcessError, ET.ParseError):
+                      pass
+                  time.sleep(2)
+              raise RuntimeError("Native UI label not visible: " + label)
+
+          def tap(label):
+              node = wait(label)
+              a,b,c,d = map(int, re.findall(r"\d+", node.attrib["bounds"]))
+              adb("shell", "input", "tap", str((a+c)//2), str((b+d)//2))
+
+          def capture(name, label):
+              wait(label)
+              time.sleep(.5)
+              payload = adb("exec-out", "screencap", "-p")
+              assert payload[:8] == b"\x89PNG\r\n\x1a\n"
+              assert struct.unpack(">II", payload[16:24]) == (1080, 2340)
+              (root / (name + ".png")).write_bytes(payload)
+              print("NATIVE_CAPTURE", name, len(payload))
+
+          tap("客户")
+          capture("customer-directory", "演示客户 01")
+          tap("演示客户 01")
+          capture("customer-profile", "行为活跃度")
+          adb("shell", "input", "swipe", "540", "1860", "540", "850", "450")
+          capture("customer-value", "RFM")
+          (root / "capture.json").write_text(json.dumps({
+              "source_commit": os.environ["GITHUB_SHA"],
+              "platform": "Android native emulator",
+              "package": "ai.growthevo.mobile",
+              "mode": "demo",
+              "viewport": [1080,2340],
+              "pages": ["customer-directory","customer-profile","customer-value"],
+              "note": "Actual React Native debug app, isolated read-only synthetic API; no iOS or physical device capture."
+          }, ensure_ascii=False, indent=2) + "\n")
+          PY
+      - name: Commit captured native app screenshots
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/assets/product/native-mobile
+          git commit -m "docs: actual Android native Customer 360 screenshots"
+          git push origin HEAD:refs/heads/docs/native-mobile-visual-review
+      - name: Print runtime diagnostics on failure
+        if: failure()
+        run: |
+          tail -n 100 /tmp/native-demo.log /tmp/native-metro.log /tmp/emulator.log 2>/dev/null || true
+          adb logcat -d -s ReactNativeJS AndroidRuntime 2>/dev/null | tail -n 100 || true
