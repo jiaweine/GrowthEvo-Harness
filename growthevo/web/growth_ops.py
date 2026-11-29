@@ -101,6 +101,10 @@ class GrowthOperations:
                 "segments": [s["segment_id"] for s in tx.all("segments") if _matches(customer, s)],
                 "experiments": [e for e in tx.all("assignments") if e["customer_id"] == customer_id],
                 "deliveries": [d for d in tx.all("deliveries") if d["customer_id"] == customer_id],
+                "jobs": [j for j in tx.all("jobs") if j["customer_id"] == customer_id],
+                "exposures": [e for e in tx.all("exposures") if e["customer_id"] == customer_id],
+                "decisions": [d for d in tx.all("personalizations") if d["customer_id"] == customer_id],
+                "personalization_exposures": [e for e in tx.all("personalization_exposures") if e["customer_id"] == customer_id],
             }
         return self._read(inspect)
 
