@@ -1248,3 +1248,77 @@ def test_prospective_shadow_comparison_freezes_rules_and_common_future_data(monk
     fake.records[("shadow_comparisons", "comparison_test")]["report"]["eligible_units"] = 999
     with pytest.raises(GrowthConflict, match="report digest"):
         service.detail("comparison_test")
+
+
+def test_growth_evolution_mines_frozen_evidence_without_serving_or_operator_mutation():
+    from growthevo.web.growth_policy_evolution import GrowthPolicyEvolution
+    from growthevo.web.growth_policy_registry import _digest
+    from growthevo.web.growth_store import GrowthMissing
+
+    fake = _FakeStore()
+    plan = {"synthetic": False, "target_action_id": "free_shipping", "placement": "checkout",
+            "minimum_units": 40, "minimum_arm_units": 10, "minimum_ess": 10,
+            "minimum_disagreement_arm_units": 10}
+    report = {"status": "insufficient_integrity_or_overlap", "eligible_units": 4,
+              "treatment_units": 2, "control_units": 2, "champion_ess": 2, "challenger_ess": 2,
+              "disagreement_treatment_units": 2, "disagreement_control_units": 2,
+              "excluded": {"weak_overlap": 2, "missing_outcome_ingestion_time": 1,
+                           "missing_feature_context": 1, "late_outcome_events": 1},
+              "estimate": None}
+    record = {"comparison_id": "cmp_evolution", "plan": plan, "plan_digest": _digest(plan),
+              "status": "collecting", "report": None, "report_digest": None}
+    fake.records[("shadow_comparisons", "cmp_evolution")] = record
+    service = GrowthPolicyEvolution(fake, "test")
+    with pytest.raises(GrowthConflict, match="finalized"):
+        service.analyze("cmp_evolution")
+    with pytest.raises(GrowthMissing):
+        service.analyze("missing_comparison")
+    record.update(status="finalized", report=report, report_digest=_digest(report))
+    candidate = service.analyze("cmp_evolution")
+    assert candidate["status"] == "pending_review"
+    assert candidate["proposal"]["source_report_digest"] == record["report_digest"]
+    assert {f["code"] for f in candidate["proposal"]["findings"]} == {
+        "outcome_provenance", "weak_overlap", "missing_features", "late_outcomes",
+        "sample_support", "disagreement_support",
+    }
+    assert service.analyze("cmp_evolution") == candidate
+    assert service.list()["total"] == 1
+    with pytest.raises(GrowthConflict):
+        service.review(candidate["candidate_id"], "dismiss", "stale review", 1)
+    reviewed = service.review(candidate["candidate_id"], "accept_for_investigation", "Audit data before next comparison", 0)
+    assert reviewed["status"] == "investigation_requested"
+    assert reviewed["promotion_allowed"] is False and reviewed["serving_enabled"] is False
+    assert reviewed["proposal_digest"] == candidate["proposal_digest"]
+    assert reviewed["revision"] == 1
+    assert service.detail(candidate["candidate_id"]) == reviewed
+    with pytest.raises(GrowthConflict):
+        service.review(candidate["candidate_id"], "dismiss", "already reviewed", 0)
+    assert fake.records[("shadow_comparisons", "cmp_evolution")] == record
+    assert set(k[0] for k in fake.records) == {"shadow_comparisons", "growth_evolution_candidates"}
+    synthetic = dict(plan, synthetic=True)
+    fake.records[("shadow_comparisons", "cmp_synthetic")] = dict(record, plan=synthetic,
+        plan_digest=_digest(synthetic), comparison_id="cmp_synthetic")
+    with pytest.raises(GrowthMissing):
+        service.analyze("cmp_synthetic")
+    fake.records[("growth_evolution_candidates", candidate["candidate_id"])]["proposal"]["eligible_units"] = 999
+    with pytest.raises(GrowthConflict, match="digest mismatch"):
+        service.detail(candidate["candidate_id"])
+
+
+def test_growth_evolution_positive_diagnostic_still_requires_independent_validation():
+    from growthevo.web.growth_policy_evolution import _findings
+
+    plan = {"minimum_units": 40, "minimum_arm_units": 10, "minimum_ess": 10,
+            "minimum_disagreement_arm_units": 10}
+    report = {"status": "diagnostic_only", "eligible_units": 100,
+              "treatment_units": 50, "control_units": 50, "champion_ess": 50, "challenger_ess": 50,
+              "disagreement_treatment_units": 30, "disagreement_control_units": 30,
+              "excluded": {}, "estimate": {"approximate_95_interval_pp": [2, 20],
+                                           "nominal_cost_difference_per_assignment": 8}}
+    assert {f["code"] for f in _findings(plan, report)} == {
+        "positive_diagnostic_unverified", "higher_nominal_cost",
+    }
+    report["estimate"]["approximate_95_interval_pp"] = [-3, 10]
+    assert _findings(plan, report)[0]["code"] == "uncertain_diagnostic"
+    report["estimate"]["approximate_95_interval_pp"] = [-20, -3]
+    assert _findings(plan, report)[0]["code"] == "unfavorable_diagnostic"
