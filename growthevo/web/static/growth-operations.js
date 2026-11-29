@@ -15,7 +15,7 @@ const growthJson = (value, max, minimum=0) => {
     throw Error('请输入符合要求的 JSON 对象（仅字符串、有限数字、布尔值）');
   return obj;
 };
-const growthForm = (id,title,description,fields,button='保存') => '<form class="card surface-card span-6" data-growth-form="'+id+'"><div class="surface-title"><div><h2>'+esc(title)+'</h2><p>'+esc(description)+'</p></div></div>'+fields+'<button type="submit" class="primary">'+esc(button)+'</button><p role="status" data-growth-result style="white-space:pre-wrap;overflow-wrap:anywhere"></p></form>';
+const growthForm = (id,title,description,fields,button='保存') => '<form class="card surface-card span-6" data-growth-form="'+id+'"><div class="surface-title"><div><h2>'+esc(title)+'</h2><p>'+esc(description)+'</p></div></div>'+fields+'<button type="submit" class="primary">'+esc(button)+'</button><div role="status" data-growth-result style="white-space:pre-wrap;overflow-wrap:anywhere"></div></form>';
 const growthIdField = name => growthField('唯一标识',growthInput(name,'required pattern="[a-zA-Z0-9][a-zA-Z0-9_\\-]{1,79}" maxlength="80"'));
 const growthNameField = (name='name',label='名称',max=150) => growthField(label,growthInput(name,'required minlength="2" maxlength="'+max+'"'));
 const growthEventField = (name,label) => growthField(label,growthInput(name,'required pattern="[a-zA-Z][a-zA-Z0-9_]*" minlength="2" maxlength="80"'));
