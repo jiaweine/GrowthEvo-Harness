@@ -143,7 +143,7 @@ async function growthOperationsPage(message=''){
   const origin=overview.data_origin==='synthetic_and_observed'?'包含数据库演示样例 · 非真实客户效果':'已存储业务记录';
   const customerChoices=growthOptions(customers);
   const exposureChoices=growthChoices(experiments,'experiment_id',x=>x.name,'请选择实验');
-  $('#view').innerHTML=head('数据驱动增长运营','用户画像、动态人群、事件旅程、素材优惠、实验曝光与业务反馈来自同一 PostgreSQL 工作空间。')
+  $('#view').innerHTML=head('数据驱动增长运营','用户画像、动态人群、事件旅程、素材优惠、实验曝光与业务反馈来自同一 PostgreSQL 工作空间。','<button type="button" class="primary" id="growth-open-people">用户画像 ↗</button>')
     +'<div class="card surface-card"><strong>'+esc(origin)+'</strong><p>数据库：PostgreSQL。此页面不提交外部渠道发送；任务仅创建待投递记录，不能证明已发送。实验展示观测差异，不声称已验证因果提升。</p></div>'
     +'<p id="growth-save-status" role="status">'+esc(message)+'</p>'
     +growthEditors(customers,segments,creatives,offers,experiments)
@@ -194,6 +194,7 @@ async function growthOperationsPage(message=''){
     +'<div class="card surface-card span-12 table-scroll"><div class="surface-title"><div><h2>渠道任务与回执</h2><p>simulated 仅表示模拟任务，queued 表示尚未交给外部提供商。只有独立渠道回执可说明实际送达状态。</p></div></div>'
     +growthRows(deliveries.slice(0,40),[['delivery_id','任务编号'],['channel','渠道'],['customer_id','客户'],['status','状态'],
       ['synthetic','数据来源',x=>x.synthetic?'模拟':'业务']])+'</div></div>';
+  $('#growth-open-people').onclick=()=>go('customers');
   bindGrowthEditors(creatives,offers,growthOperationsPage);
   const runAction=async (button,request)=>{
     if(button.disabled)return;
@@ -247,4 +248,134 @@ async function growthOperationsPage(message=''){
       })
     });
   });
+}
+
+
+/* Customer 360: scoped, real profile detail; shares the Nightfall shell. */
+let peopleEpoch=0, peopleDetailEpoch=0, peopleSelected='', peopleTab='overview';
+const peopleText=v=>v===null||v===undefined?'—':typeof v==='boolean'?(v?'是':'否'):typeof v==='object'?JSON.stringify(v):String(v);
+const peopleDate=v=>{const d=new Date(v);return v&&Number.isFinite(d.getTime())?d.toLocaleString('zh-CN',{hour12:false}):'—'};
+const peopleStatus=(label,tone='')=>'<span class="people-pill '+tone+'">'+esc(label)+'</span>';
+const peopleSource=x=>peopleStatus(x.synthetic?'模拟数据':'业务数据',x.synthetic?'warning':'');
+const peopleConsent=x=>peopleStatus(x.consent?'已授权':'未授权',x.consent?'success':'warning');
+const peopleEmpty=text=>'<div class="people-empty">'+esc(text)+'</div>';
+const peopleTable=(rows,fields)=>rows.length?'<div class="people-scroll"><table class="people-table"><thead><tr>'+fields.map(f=>'<th scope="col">'+esc(f[0])+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+fields.map(f=>'<td>'+esc(peopleText(f[1](r)))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':peopleEmpty('暂无相关记录');
+const peopleLatest=rows=>[...rows].sort((a,b)=>(Date.parse(b.occurred_at||b.created_at||b.assigned_at||b.due_at)||0)-(Date.parse(a.occurred_at||a.created_at||a.assigned_at||a.due_at)||0));
+function peopleAttrRow(key='',value=''){
+ const type=typeof value==='number'?'number':typeof value==='boolean'?'boolean':'string';
+ return '<div class="people-attr-row"><input aria-label="属性名" data-attr-key required maxlength="120" placeholder="例如 lifecycle" value="'+esc(key)+'"><select aria-label="属性类型" data-attr-type>'+['string','number','boolean'].map(x=>'<option '+(x===type?'selected':'')+' value="'+x+'">'+({string:'文本',number:'数字',boolean:'布尔'})[x]+'</option>').join('')+'</select><input aria-label="属性值" data-attr-value value="'+esc(String(value))+'" placeholder="属性值"><button class="secondary" type="button" data-attr-remove aria-label="移除未保存属性行">移除</button></div>';
+}
+function peopleAttributes(container){
+ const entries=[];
+ for(const row of $$('[data-attr-key]',container)){
+   const parent=row.closest('.people-attr-row'),key=row.value.trim(),type=$('[data-attr-type]',parent).value,raw=$('[data-attr-value]',parent).value;
+   if(!key||entries.some(x=>x[0]===key))throw Error('属性名不能为空或重复');
+   let value=raw;
+   if(type==='number'){value=Number(raw);if(!raw.trim()||!Number.isFinite(value))throw Error('请输入有效数字：'+key)}
+   if(type==='boolean'){if(!['true','false'].includes(raw))throw Error('布尔值请填写 true 或 false');value=raw==='true'}
+   entries.push([key,value]);
+ }
+ if(entries.length>32)throw Error('最多 32 个属性');
+ return Object.fromEntries(entries);
+}
+function peopleEditor(customer){
+ const existing=customer?.attributes||{};
+ return '<form id="people-editor" class="people-editor"><h3>'+ (customer?'更新客户属性与授权':'创建客户')+'</h3><p>'+ (customer?'保存为合并更新；移除表单行不会删除已存储属性。':'创建业务客户，默认未授权。')+'</p>'+
+ (customer?'<div class="people-meta"><span>客户 ID</span><code>'+esc(customer.customer_id)+'</code></div>':'<label>客户 ID<input name="customer_id" required pattern="[a-zA-Z0-9][a-zA-Z0-9_\\-]{1,79}" maxlength="80" placeholder="customer_123"></label>')+
+ '<label>营销授权<select name="consent"><option value="false" '+(!customer?.consent?'selected':'')+'>未授权 / 撤回授权</option><option value="true" '+(customer?.consent?'selected':'')+'>已有明确授权</option></select></label>'+
+ '<div class="people-attributes" data-people-attributes>'+Object.entries(existing).map(([k,v])=>peopleAttrRow(k,v)).join('')+'</div><button type="button" class="secondary" data-people-add>＋ 添加属性</button>'+
+ '<div class="people-actions"><button class="primary" type="submit">保存'+(customer?'变更':'客户')+'</button><button class="secondary" type="button" data-people-cancel>取消</button></div><p role="status" data-people-form-status></p></form>';
+}
+function peopleBindEditor(root,customer,onSaved,onCancel){
+ const form=$('#people-editor',root),attrs=$('[data-people-attributes]',form),add=$('[data-people-add]',form);
+ const bind=()=>{add.disabled=attrs.children.length>=32;$$('[data-attr-remove]',attrs).forEach(b=>b.onclick=()=>{b.closest('.people-attr-row').remove();bind()})};
+ add.onclick=()=>{if(attrs.children.length<32){attrs.insertAdjacentHTML('beforeend',peopleAttrRow());bind()}};
+ bind();$('[data-people-cancel]',form).onclick=onCancel;
+ form.onsubmit=async e=>{
+   e.preventDefault();const button=$('button[type=submit]',form),msg=$('[data-people-form-status]',form);
+   if(button.disabled)return;button.disabled=true;let saved=false;
+   try{
+     const d=new FormData(form),consent=d.get('consent')==='true',attributes=peopleAttributes(attrs);
+     if(consent&&!customer?.consent&&!window.confirm('确认已取得此客户的明确营销授权？'))return;
+     const id=customer?customer.customer_id:String(d.get('customer_id')).trim();
+     await growthPost(customer?'customers/'+growthKey(id)+'/update':'customers',customer?{attributes,consent}:{customer_id:id,attributes,consent});
+     saved=true;
+     if(form.isConnected&&state.route==='customers'){msg.textContent='后端已确认保存';await onSaved(id)}
+   }catch(err){if(form.isConnected)msg.textContent=(saved?'已保存，但刷新失败：':'保存失败：')+(err?.message||String(err))}
+   finally{button.disabled=false}
+ };
+}
+function peopleActivity(profile){
+ const rows=[
+ ...profile.events.map(x=>({at:x.occurred_at,kind:'业务事件',title:x.name,detail:x.event_id,source:x.synthetic})),
+ ...profile.deliveries.map(x=>({at:x.updated_at||x.created_at||x.occurred_at,kind:'渠道记录',title:x.channel+' · '+x.status,detail:x.delivery_id,source:x.synthetic})),
+ ...(profile.decisions||[]).map(x=>({at:x.created_at,kind:'个体化决策',title:x.action_id,detail:x.request_id,source:x.synthetic})),
+ ...(profile.personalization_exposures||[]).map(x=>({at:x.occurred_at,kind:'个体化曝光',title:x.action_id,detail:x.request_id,source:x.synthetic})),
+ ...(profile.exposures||[]).map(x=>({at:x.occurred_at,kind:'实验曝光',title:x.experiment_id+' · '+x.variant,detail:x.exposure_id,source:x.synthetic}))
+ ];
+ return rows.sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0));
+}
+function peopleDetailMarkup(profile,segments){
+ const c=profile.customer,activity=peopleActivity(profile),attrs=Object.entries(c.attributes||{}),segmentNames=profile.segments.map(id=>({id,name:segments.find(s=>s.segment_id===id)?.name||id}));
+ const tabs=[['overview','概览'],['attributes','属性与授权'],['activity','活动时间线'],['segments','人群'],['experiments','实验'],['decisions','智能决策'],['delivery','旅程与触达']];
+ const panels={
+ overview:'<div class="people-detail-grid"><section><h3>客户属性</h3>'+ (attrs.length?'<dl class="people-kv">'+attrs.slice(0,8).map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(peopleText(v))+'</dd>').join('')+'</dl>':peopleEmpty('暂无客户属性'))+'</section><section><h3>人群归属</h3>'+(segmentNames.length?segmentNames.map(s=>peopleStatus(s.name)).join(' '):peopleEmpty('未匹配任何人群'))+'<h3>数据来源与授权</h3><p>'+peopleSource(c)+' '+peopleConsent(c)+'</p><p>创建：'+esc(peopleDate(c.created_at))+'</p><p>更新：'+esc(peopleDate(c.updated_at))+'</p></section></div><h3>最近活动</h3>'+peopleTimeline(activity.slice(0,6)),
+ attributes:'<h3>当前属性与授权</h3><p>属性为当前快照，不是历史变更日志。营销授权为全局布尔状态，并非各渠道订阅偏好。</p>'+peopleTable(attrs.map(([key,value])=>({key,value})),[['属性',x=>x.key],['值',x=>x.value],['类型',x=>typeof x.value]])+'<p>'+peopleConsent(c)+'</p>',
+ activity:peopleTimeline(activity),
+ segments:peopleTable(segmentNames,[['人群名称',x=>x.name],['人群 ID',x=>x.id]])+'<p>按当前属性等值规则计算，并非历史入群记录。</p>',
+ experiments:'<h3>分组记录</h3>'+peopleTable(profile.experiments,[['实验',x=>x.experiment_id],['分组',x=>x.variant],['分配时间',x=>peopleDate(x.assigned_at)]])+'<h3>实际记录的曝光</h3>'+peopleTable(peopleLatest(profile.exposures||[]),[['实验',x=>x.experiment_id],['分组',x=>x.variant],['位置',x=>x.surface],['时间',x=>peopleDate(x.occurred_at)]])+'<p>分组和曝光不等于增量收益。</p>',
+ decisions:'<h3>个体化决策历史</h3>'+peopleTable(peopleLatest(profile.decisions||[]),[['动作',x=>x.action_id],['分配概率',x=>Number.isFinite(x.propensity)?(x.propensity*100).toFixed(1)+'%':'—'],['展示位置',x=>x.placement],['已确认曝光',x=>x.exposure_confirmed],['时间',x=>peopleDate(x.created_at)],['请求 ID',x=>x.request_id]])+'<p>观察性个体化策略；不是已验证的个人因果增量。</p>',
+ delivery:'<h3>旅程任务</h3>'+peopleTable(peopleLatest(profile.jobs||[]),[['旅程',x=>x.journey_id],['任务',x=>x.job_id],['到期时间',x=>peopleDate(x.due_at)],['状态',x=>x.status]])+'<h3>投递记录</h3>'+peopleTable(peopleLatest(profile.deliveries),[['渠道',x=>x.channel],['状态',x=>x.status],['任务 ID',x=>x.delivery_id],['来源',x=>x.synthetic?'模拟':'业务']])+'<p>queued 不等于实际送达；仅独立渠道回执可验证送达。</p>'
+ };
+ return '<div class="people-profile-head"><div class="people-identity"><div class="people-avatar" aria-hidden="true">'+esc(c.customer_id.slice(0,2).toUpperCase())+'</div><div><p class="people-eyebrow">客户档案 / CUSTOMER 360</p><h2>'+esc(c.customer_id)+'</h2><div class="people-actions">'+peopleConsent(c)+peopleSource(c)+'</div></div></div><button type="button" class="secondary" id="people-edit">编辑画像</button></div>'+
+ '<div class="people-metrics">'+[['行为事件',profile.events.length],['匹配人群',profile.segments.length],['实验分组',profile.experiments.length],['个体化决策',(profile.decisions||[]).length]].map(([label,n])=>'<div><span>'+esc(label)+'</span><strong>'+n+'</strong></div>').join('')+'</div>'+
+ '<div class="people-tabs" role="group" aria-label="画像详情">'+tabs.map(([id,label])=>'<button type="button" data-people-tab="'+id+'" aria-pressed="'+(id===peopleTab)+'" class="'+(id===peopleTab?'active':'')+'">'+label+'</button>').join('')+'</div><div class="people-detail-body" id="people-detail-body">'+panels[peopleTab]+'</div>';
+}
+function peopleTimeline(rows){
+ return rows.length?'<ol class="people-timeline">'+rows.map(x=>'<li><span class="people-timeline-dot" aria-hidden="true"></span><div><span class="people-eyebrow">'+esc(x.kind)+'</span><strong>'+esc(x.title)+'</strong><small>'+esc(x.detail)+' · '+(x.source?'模拟':'业务')+'</small></div><time>'+esc(peopleDate(x.at))+'</time></li>').join('')+'</ol>':peopleEmpty('尚无活动记录');
+}
+async function peoplePage(message=''){
+ const epoch=++peopleEpoch;peopleDetailEpoch++;
+ const view=$('#view');
+ view.innerHTML=head('用户画像','从客户属性、授权到事件、实验、决策与触达，统一查看真实客户数据。')+'<section class="card surface-card people-empty" id="people-loading" role="status">正在读取客户目录…</section>';
+ if(useDemo){view.innerHTML=head('用户画像','Customer 360 · 真实数据工作区')+'<section class="card surface-card people-empty"><h2>连接 PostgreSQL 后使用</h2><p>静态演示不生成虚假的客户或行为数据。请在 API 模式访问。</p><button class="secondary" id="people-demo-back">查看数据中心</button></section>';$('#people-demo-back').onclick=()=>go('data');return}
+ let customers,segments;
+ try{[customers,segments]=await Promise.all([api('/api/growth/customers'),api('/api/growth/segments')])}
+ catch(err){if(epoch!==peopleEpoch||state.route!=='customers')return;$('#people-loading').textContent='无法读取客户数据：'+(err?.message||String(err));const retry=document.createElement('button');retry.textContent='重试';retry.className='secondary';retry.onclick=()=>peoplePage();$('#people-loading').append(retry);return}
+ if(epoch!==peopleEpoch||state.route!=='customers')return;
+ let page=0;
+ view.innerHTML=head('用户画像','Customer 360 / 从客户数据到可追溯的增长行动')+
+ '<div class="people-topline"><span class="people-eyebrow">数据中心 / 用户画像</span><div class="people-actions"><button class="secondary" type="button" id="people-refresh">刷新</button><button class="primary" type="button" id="people-create">＋ 新建客户</button></div></div>'+
+ '<div class="people-metrics people-directory-metrics">'+[['客户记录',customers.length],['已授权',customers.filter(x=>x.consent).length],['业务客户',customers.filter(x=>!x.synthetic).length],['模拟客户',customers.filter(x=>x.synthetic).length]].map(([k,v])=>'<div><span>'+k+'</span><strong>'+v+'</strong></div>').join('')+'</div>'+
+ '<p class="people-notice" role="status" id="people-message">'+esc(message||'当前工作区数据 · 授权不代表实际触达。目录受现有后端扫描上限约束。')+'</p>'+
+ '<div class="people-workspace"><section class="card surface-card people-directory"><h2>客户目录</h2><label class="people-search-label">搜索客户<input id="people-search" type="search" placeholder="客户 ID / 属性"></label><div class="people-filters"><label>数据来源<select id="people-origin"><option value="">全部</option><option value="observed">业务</option><option value="synthetic">模拟</option></select></label><label>授权状态<select id="people-consent"><option value="">全部</option><option value="true">已授权</option><option value="false">未授权</option></select></label></div><div id="people-list"></div><div class="people-pagination"><button type="button" class="secondary" id="people-prev">上一页</button><span id="people-count" aria-live="polite"></span><button type="button" class="secondary" id="people-next">下一页</button></div></section>'+
+ '<section class="card surface-card people-detail" id="people-detail" aria-label="客户档案">'+peopleEmpty('选择一位客户以查看完整画像，或创建新客户。')+'</section></div>';
+ const detail=$('#people-detail',view),list=$('#people-list',view);
+ const valid=()=>epoch===peopleEpoch&&state.route==='customers'&&detail.isConnected;
+ const renderList=()=>{
+   if(!valid())return;
+   const query=$('#people-search').value.trim().toLowerCase(),origin=$('#people-origin').value,consent=$('#people-consent').value;
+   const rows=customers.filter(x=>(!query||[x.customer_id,JSON.stringify(x.attributes||{})].some(v=>v.toLowerCase().includes(query)))&&(!origin||(origin==='synthetic')===Boolean(x.synthetic))&&(!consent||(consent==='true')===x.consent));
+   const size=12,pages=Math.max(1,Math.ceil(rows.length/size));page=Math.min(page,pages-1);
+   list.innerHTML=rows.length?rows.slice(page*size,(page+1)*size).map(x=>'<button class="people-row '+(x.customer_id===peopleSelected?'selected':'')+'" aria-pressed="'+(x.customer_id===peopleSelected)+'" type="button" data-people-id="'+esc(x.customer_id)+'"><span class="people-avatar" aria-hidden="true">'+esc(x.customer_id.slice(0,2).toUpperCase())+'</span><span class="people-row-copy"><strong>'+esc(x.customer_id)+'</strong><small>'+esc(peopleText(x.attributes?.lifecycle||x.attributes?.plan||'未记录生命周期'))+'</small></span><span class="people-row-tags">'+peopleConsent(x)+peopleSource(x)+'</span></button>').join(''):peopleEmpty('没有匹配客户');
+   $('#people-count').textContent=rows.length?((page*size+1)+'–'+Math.min(rows.length,(page+1)*size)+' / '+rows.length):'0 条';
+   $('#people-prev').disabled=page===0;$('#people-next').disabled=page+1>=pages;
+   $$('[data-people-id]',list).forEach(b=>b.onclick=()=>select(b.dataset.peopleId));
+ };
+ const select=async(id)=>{
+   if(!valid())return;
+   peopleSelected=id;peopleTab='overview';const request=++peopleDetailEpoch;
+   renderList();detail.innerHTML='<p role="status">正在读取客户档案…</p>';
+   try{
+     const profile=await api('/api/growth/customers/'+growthKey(id));
+     if(!valid()||request!==peopleDetailEpoch)return;
+     const draw=()=>{detail.innerHTML=peopleDetailMarkup(profile,segments);$$('[data-people-tab]',detail).forEach(b=>b.onclick=()=>{peopleTab=b.dataset.peopleTab;draw();$('[data-people-tab="'+peopleTab+'"]',detail).focus()});$('#people-edit',detail).onclick=()=>{detail.innerHTML=peopleEditor(profile.customer);peopleBindEditor(detail,profile.customer,async id=>{peopleSelected=id;await peoplePage('已保存客户变更')},draw)}};
+     draw();
+   }catch(err){if(valid()&&request===peopleDetailEpoch){detail.innerHTML=peopleEmpty('读取画像失败：'+(err?.message||String(err)));const retry=document.createElement('button');retry.className='secondary';retry.textContent='重试';retry.onclick=()=>select(id);detail.append(retry)}}
+ };
+ ['people-search','people-origin','people-consent'].forEach(id=>{const input=$('#'+id);input.addEventListener(id==='people-search'?'input':'change',()=>{page=0;renderList()})});
+ $('#people-prev').onclick=()=>{page--;renderList()};$('#people-next').onclick=()=>{page++;renderList()};
+ $('#people-refresh').onclick=()=>peoplePage();
+ $('#people-create').onclick=()=>{peopleDetailEpoch++;peopleSelected='';renderList();detail.innerHTML=peopleEditor(null);peopleBindEditor(detail,null,async id=>{peopleSelected=id;await peoplePage('客户已创建')},()=>{detail.innerHTML=peopleEmpty('选择客户查看档案')})};
+ renderList();if(peopleSelected&&customers.some(x=>x.customer_id===peopleSelected))await select(peopleSelected);
 }
