@@ -196,7 +196,7 @@ async function growthOperationsPage(message=''){
     +growthRows(deliveries.slice(0,40),[['delivery_id','任务编号'],['channel','渠道'],['customer_id','客户'],['status','状态'],
       ['synthetic','数据来源',x=>x.synthetic?'模拟':'业务']])+'</div></div>';
   $('#growth-open-people').onclick=()=>go('customers');
-  $('[data-growth-open-profile]').forEach(button=>button.onclick=()=>{peopleSelected=button.dataset.growthOpenProfile;go('customers')});
+  $$('[data-growth-open-profile]').forEach(button=>button.onclick=()=>{peopleSelected=button.dataset.growthOpenProfile;go('customers')});
   if(growthSelectedCustomer&&customers.some(x=>x.customer_id===growthSelectedCustomer)){
     $('#growth-customer').value=growthSelectedCustomer;
     const eventCustomer=$('[data-growth-form="event"] [name="customer_id"]');if(eventCustomer)eventCustomer.value=growthSelectedCustomer;
