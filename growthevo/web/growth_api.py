@@ -3,9 +3,9 @@ from __future__ import annotations
 
 from hmac import compare_digest
 import os
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import APIRouter, Header, HTTPException, Request
+from fastapi import APIRouter, Header, HTTPException, Query, Request
 
 from growthevo.agent_os.journal import principal_scope
 
@@ -42,6 +42,16 @@ def growth_router(store: GrowthStore | None, *, production: bool,
     @router.get("/overview")
     def overview(request: Request) -> dict[str, Any]:
         return context(request).overview()
+
+    @router.get("/customer-directory")
+    def customer_directory(request: Request, q: str = Query(default="", max_length=160),
+                           origin: Literal["all", "observed", "synthetic"] = "all",
+                           consent: bool | None = None,
+                           offset: int = Query(default=0, ge=0, le=1000000),
+                           limit: int = Query(default=12, ge=1, le=100)) -> dict[str, Any]:
+        return context(request).customer_directory(
+            query=q.strip(), origin=origin, consent=consent, offset=offset, limit=limit,
+        )
 
     @router.get("/customers")
     def customers(request: Request) -> list[dict[str, Any]]:
