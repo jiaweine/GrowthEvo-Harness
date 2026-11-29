@@ -102,9 +102,27 @@ class GrowthOperations:
     def profile(self, customer_id: str) -> dict[str, Any]:
         def inspect(tx: Any) -> dict[str, Any]:
             customer = _require(tx, "customers", customer_id)
+            events = tx.for_customer("events", customer_id)
+            now = _now()
+            # These features describe recorded behavior, never model predictions.
+            observed = [(datetime.fromisoformat(e["occurred_at"]), e["name"])
+                        for e in events if bool(e.get("synthetic")) == bool(customer.get("synthetic"))]
+            observed = [(at, name) for at, name in observed if at <= now]
+            last = max((at for at, _ in observed), default=None)
+            recent = [(at, name) for at, name in observed if at >= now - timedelta(days=30)]
+            features = {
+                "as_of": _iso(now),
+                "source": "synthetic" if customer.get("synthetic") else "observed",
+                "causal_claim": False,
+                "last_event_at": _iso(last) if last else None,
+                "events_7d": sum(at >= now - timedelta(days=7) for at, _ in recent),
+                "events_30d": len(recent),
+                "purchase_events_30d": sum(name == "purchase" for _, name in recent),
+            }
             return {
                 "customer": customer,
-                "events": tx.for_customer("events", customer_id),
+                "events": events,
+                "behavior_features": features,
                 "segments": [s["segment_id"] for s in tx.all("segments") if _matches(customer, s)],
                 "experiments": tx.for_customer("assignments", customer_id),
                 "deliveries": tx.for_customer("deliveries", customer_id),
