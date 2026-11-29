@@ -15,11 +15,13 @@ from .growth_personalization import ContextualPersonalizer
 from .growth_uplift import ShadowUpliftEvaluator
 from .growth_policy_registry import ShadowPolicyRegistry
 from .growth_policy_comparison import ShadowPolicyComparison
+from .growth_policy_evolution import GrowthPolicyEvolution
 from .growth_schemas import (
     CreativeInput, CustomerInput, CustomerUpdate, DeliveryReceiptInput, EventInput,
     ExperimentInput, ExposureInput, JourneyInput, OfferInput, ProcessDueInput,
     PersonalizationInput, PersonalizationExposureInput,
     SegmentInput, IdentityInput, IdentityEventInput, ShadowVersionInput, ShadowReviewInput, ShadowComparisonInput,
+    GrowthEvolutionAnalyzeInput, GrowthEvolutionReviewInput,
 )
 from .growth_store import GrowthStore
 
@@ -234,6 +236,28 @@ def growth_router(store: GrowthStore | None, *, production: bool,
     @router.post("/personalization/shadow-comparisons/{comparison_id}/finalize")
     def finalize_shadow_comparison(comparison_id: str, request: Request) -> dict[str, Any]:
         return shadow_comparison(request).finalize(comparison_id, allow_synthetic=not production)
+
+    def growth_evolution(request: Request) -> GrowthPolicyEvolution:
+        operations = context(request)
+        return GrowthPolicyEvolution(operations.store, operations.scope)
+
+    @router.get("/evolution/candidates")
+    def growth_evolution_candidates(request: Request, offset: int = Query(default=0, ge=0, le=2000),
+                                    limit: int = Query(default=20, ge=1, le=100)) -> dict[str, Any]:
+        return growth_evolution(request).list(offset=offset, limit=limit)
+
+    @router.post("/evolution/analyze", status_code=201)
+    def analyze_growth_comparison(value: GrowthEvolutionAnalyzeInput, request: Request) -> dict[str, Any]:
+        return growth_evolution(request).analyze(value.comparison_id)
+
+    @router.get("/evolution/candidates/{candidate_id}")
+    def growth_evolution_detail(candidate_id: str, request: Request) -> dict[str, Any]:
+        return growth_evolution(request).detail(candidate_id)
+
+    @router.post("/evolution/candidates/{candidate_id}/review")
+    def growth_evolution_review(candidate_id: str, value: GrowthEvolutionReviewInput,
+                                request: Request) -> dict[str, Any]:
+        return growth_evolution(request).review(candidate_id, **value.model_dump(mode="json"))
 
     @router.get("/experiments")
     def experiments(request: Request) -> list[dict[str, Any]]:
