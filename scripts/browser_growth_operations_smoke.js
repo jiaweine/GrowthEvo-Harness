@@ -102,10 +102,11 @@
     row.click();
     await wait(()=>document.querySelector('#people-edit'),'profile failed to load');
     assert(document.querySelector('#people-detail').textContent.includes(customer),'wrong profile');
-    assert(document.querySelector('#people-detail-body').textContent.includes('近期行为特征'),'observed features missing');
+    assert(document.querySelector('#people-detail-body').textContent.includes('行为活跃度'),'observed features missing');
+    assert(document.querySelectorAll('.people-chart-day').length===14,'daily activity chart does not render all server buckets');
     assert(document.querySelector('#people-detail-body').textContent.includes('RFM · 购买价值特征'),'RFM features missing');
     assert(document.querySelector('#people-detail-body').textContent.includes('USD'),'recorded currency missing');
-    assert(document.querySelector('#people-detail-body').textContent.includes('近 90 天单次购买'),'observed lifecycle missing');
+    assert(document.querySelector('#people-detail-body').textContent.includes('近90天单次购买'),'observed lifecycle missing');
     assert(document.querySelector('#people-detail-body').textContent.includes('近 7 天活跃'),'dynamic activity tag missing');
     document.querySelector('[data-people-tab="segments"]').click();
     assert(document.querySelector('#people-detail-body').textContent.includes('Recent signup audience'),'behavior audience missing from profile');
