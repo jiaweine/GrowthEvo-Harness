@@ -31,6 +31,92 @@ def _features(stratum: str) -> tuple[float, float]:
     return (float(stratum == STRATA[1]), float(stratum == STRATA[2]))
 
 
+def collect_binary_rows(tx: Any, target_action_id: str, placement: str, synthetic: bool,
+                        now: datetime, *, enrollment_start: datetime | None = None,
+                        enrollment_end: datetime | None = None) -> tuple[list[tuple[datetime, str, LoggedTreatmentRecord]], Counter]:
+    """Same decision-level label contract for training and prospective comparison."""
+    pair = {CONTROL, target_action_id}
+    purchases: dict[str, list[tuple[datetime, datetime | None]]] = {}
+    for event in tx.all("events"):
+        if event["name"] == "purchase" and bool(event.get("synthetic")) == synthetic:
+            purchases.setdefault(event["customer_id"], []).append(
+                (datetime.fromisoformat(event["occurred_at"]),
+                 datetime.fromisoformat(event["ingested_at"]) if event.get("ingested_at") else None))
+    decisions = sorted(
+        (row for row in tx.all("personalizations")
+         if row.get("placement") == placement and bool(row.get("synthetic")) == synthetic),
+        key=lambda row: (datetime.fromisoformat(row["created_at"]), row["request_id"]),
+    )
+    seen: set[str] = set()
+    rows: list[tuple[datetime, str, LoggedTreatmentRecord]] = []
+    excluded = Counter()
+    for row in decisions:
+        customer = row["customer_id"]
+        if customer in seen:
+            excluded["repeat_decision"] += 1
+            continue
+        seen.add(customer)
+        at = datetime.fromisoformat(row["created_at"])
+        if enrollment_start is not None and at < enrollment_start:
+            excluded["prior_customer"] += 1
+            continue
+        if enrollment_end is not None and at >= enrollment_end:
+            continue
+        if at + WINDOW > now:
+            excluded["immature"] += 1
+            continue
+        distribution = row["action_distribution"]
+        action = row["action_id"]
+        if (not isinstance(distribution, dict) or not distribution
+                or any(a not in ACTION_REGISTRY or type(p) not in (float, int)
+                       or not isfinite(p) or not 0 <= p <= 1
+                       for a, p in distribution.items())
+                or abs(fsum(distribution.values()) - 1) > 1e-9
+                or type(row["propensity"]) not in (float, int)
+                or row["propensity"] <= 0 or row["propensity"] != distribution.get(action)):
+            raise GrowthConflict("invalid logged action distribution")
+        # Do not select only the realized treatment/control arms from a
+        # multi-arm policy; the population is defined by candidate support.
+        if {a for a, p in distribution.items() if p > 0} != pair:
+            excluded["not_exact_binary_policy"] += 1
+            continue
+        context = row.get("feature_context")
+        if (not isinstance(context, dict) or context.get("version") != "observed-v1"
+                or context.get("purchase_stratum") not in STRATA or not context.get("as_of")):
+            excluded["missing_feature_context"] += 1
+            continue
+        if datetime.fromisoformat(context["as_of"]) > at:
+            raise GrowthConflict("feature context postdates decision")
+        if min(distribution[CONTROL], distribution[target_action_id]) < FLOOR:
+            excluded["weak_overlap"] += 1
+            continue
+        stratum = context["purchase_stratum"]
+        # Decision-level outcome, including unconfirmed exposure, avoids
+        # selecting on display. No assumption that a decision was delivered.
+        in_window = [ingested for event_at, ingested in purchases.get(customer, ())
+                     if at < event_at <= at + WINDOW]
+        if any(ingested is None for ingested in in_window):
+            excluded["missing_outcome_ingestion_time"] += 1
+            continue
+        # Labels use only events known by the end of their window,
+        # preventing late backfill from leaking into a historical fit.
+        if any(ingested > at + WINDOW for ingested in in_window):
+            excluded["late_outcome_events"] += 1
+        reward = float(any(ingested <= at + WINDOW for ingested in in_window))
+        record = LoggedTreatmentRecord(
+            unit_id=row["decision_id"], group_id=customer,
+            features=_features(stratum),
+            action=TREATMENT_LABEL if action == target_action_id else Channel.NO_TREATMENT,
+            outcome=reward, action_propensities={
+                TREATMENT_LABEL: distribution[target_action_id],
+                Channel.NO_TREATMENT: distribution[CONTROL],
+            },
+        )
+        rows.append((at, stratum, record))
+
+    return rows, excluded
+
+
 class ShadowUpliftEvaluator:
     def __init__(self, store: GrowthStore, scope: str):
         self.store = store
@@ -45,79 +131,7 @@ class ShadowUpliftEvaluator:
 
         def inspect(tx: Any) -> dict[str, Any]:
             now = datetime.now(timezone.utc)
-            pair = {CONTROL, target_action_id}
-            purchases: dict[str, list[tuple[datetime, datetime | None]]] = {}
-            for event in tx.all("events"):
-                if event["name"] == "purchase" and bool(event.get("synthetic")) == synthetic:
-                    purchases.setdefault(event["customer_id"], []).append(
-                        (datetime.fromisoformat(event["occurred_at"]),
-                         datetime.fromisoformat(event["ingested_at"]) if event.get("ingested_at") else None))
-            decisions = sorted(
-                (row for row in tx.all("personalizations")
-                 if row.get("placement") == placement and bool(row.get("synthetic")) == synthetic),
-                key=lambda row: (datetime.fromisoformat(row["created_at"]), row["request_id"]),
-            )
-            seen: set[str] = set()
-            rows: list[tuple[datetime, str, LoggedTreatmentRecord]] = []
-            excluded = Counter()
-            for row in decisions:
-                customer = row["customer_id"]
-                if customer in seen:
-                    excluded["repeat_decision"] += 1
-                    continue
-                seen.add(customer)
-                at = datetime.fromisoformat(row["created_at"])
-                if at + WINDOW > now:
-                    excluded["immature"] += 1
-                    continue
-                distribution = row["action_distribution"]
-                action = row["action_id"]
-                if (not isinstance(distribution, dict) or not distribution
-                        or any(a not in ACTION_REGISTRY or type(p) not in (float, int)
-                               or not isfinite(p) or not 0 <= p <= 1
-                               for a, p in distribution.items())
-                        or abs(fsum(distribution.values()) - 1) > 1e-9
-                        or type(row["propensity"]) not in (float, int)
-                        or row["propensity"] <= 0 or row["propensity"] != distribution.get(action)):
-                    raise GrowthConflict("invalid logged action distribution")
-                # Do not select only the realized treatment/control arms from a
-                # multi-arm policy; the population is defined by candidate support.
-                if {a for a, p in distribution.items() if p > 0} != pair:
-                    excluded["not_exact_binary_policy"] += 1
-                    continue
-                context = row.get("feature_context")
-                if (not isinstance(context, dict) or context.get("version") != "observed-v1"
-                        or context.get("purchase_stratum") not in STRATA or not context.get("as_of")):
-                    excluded["missing_feature_context"] += 1
-                    continue
-                if datetime.fromisoformat(context["as_of"]) > at:
-                    raise GrowthConflict("feature context postdates decision")
-                if min(distribution[CONTROL], distribution[target_action_id]) < FLOOR:
-                    excluded["weak_overlap"] += 1
-                    continue
-                stratum = context["purchase_stratum"]
-                # Decision-level outcome, including unconfirmed exposure, avoids
-                # selecting on display. No assumption that a decision was delivered.
-                in_window = [ingested for event_at, ingested in purchases.get(customer, ())
-                             if at < event_at <= at + WINDOW]
-                if any(ingested is None for ingested in in_window):
-                    excluded["missing_outcome_ingestion_time"] += 1
-                    continue
-                # Labels use only events known by the end of their window,
-                # preventing late backfill from leaking into a historical fit.
-                if any(ingested > at + WINDOW for ingested in in_window):
-                    excluded["late_outcome_events"] += 1
-                reward = float(any(ingested <= at + WINDOW for ingested in in_window))
-                record = LoggedTreatmentRecord(
-                    unit_id=row["decision_id"], group_id=customer,
-                    features=_features(stratum),
-                    action=TREATMENT_LABEL if action == target_action_id else Channel.NO_TREATMENT,
-                    outcome=reward, action_propensities={
-                        TREATMENT_LABEL: distribution[target_action_id],
-                        Channel.NO_TREATMENT: distribution[CONTROL],
-                    },
-                )
-                rows.append((at, stratum, record))
+            rows, excluded = collect_binary_rows(tx, target_action_id, placement, synthetic, now)
 
             base = {"model_version": VERSION, "feature_version": "observed-v1",
                     "source": "synthetic" if synthetic else "observed",
