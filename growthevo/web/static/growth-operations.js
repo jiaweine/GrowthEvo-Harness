@@ -2,7 +2,7 @@
 
 const growthPost = (path, payload) => api('/api/growth/'+path,{method:'POST',body:JSON.stringify(payload)});
 const growthKey = value => encodeURIComponent(value);
-const growthId = prefix => prefix+'_'+crypto.randomUUID().replace(/-/g,'');
+const growthId = prefix => prefix+'_'+Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
 const growthChoices = (rows,key,label,empty) => (empty===undefined?'':'<option value="">'+esc(empty)+'</option>')+
   rows.map(row=>'<option value="'+esc(row[key])+'">'+esc(label(row))+'</option>').join('');
 const growthField = (label,control) => '<label class="field"><span>'+esc(label)+'</span>'+control+'</label>';
@@ -15,7 +15,7 @@ const growthJson = (value, max, minimum=0) => {
     throw Error('请输入符合要求的 JSON 对象（仅字符串、有限数字、布尔值）');
   return obj;
 };
-const growthForm = (id,title,description,fields,button='保存') => '<form class="card surface-card" data-growth-form="'+id+'"><div class="surface-title"><div><h2>'+esc(title)+'</h2><p>'+esc(description)+'</p></div></div>'+fields+'<button type="submit" class="primary">'+esc(button)+'</button><p role="status" data-growth-result style="white-space:pre-wrap;overflow-wrap:anywhere"></p></form>';
+const growthForm = (id,title,description,fields,button='保存') => '<form class="card surface-card span-6" data-growth-form="'+id+'"><div class="surface-title"><div><h2>'+esc(title)+'</h2><p>'+esc(description)+'</p></div></div>'+fields+'<button type="submit" class="primary">'+esc(button)+'</button><p role="status" data-growth-result style="white-space:pre-wrap;overflow-wrap:anywhere"></p></form>';
 const growthIdField = name => growthField('唯一标识',growthInput(name,'required pattern="[a-zA-Z0-9][a-zA-Z0-9_\\-]{1,79}" maxlength="80"'));
 const growthNameField = (name='name',label='名称',max=150) => growthField(label,growthInput(name,'required minlength="2" maxlength="'+max+'"'));
 const growthEventField = (name,label) => growthField(label,growthInput(name,'required pattern="[a-zA-Z][a-zA-Z0-9_]*" minlength="2" maxlength="80"'));
@@ -37,21 +37,21 @@ function growthEditors(customers,segments,creatives,offers,experiments){
   const consent='<select name="consent"><option value="false">未授权 / 撤回</option><option value="true">已有明确授权</option></select>';
   return '<section class="card surface-card" aria-label="业务操作"><div class="surface-title"><div><h2>增长业务工作台</h2><p>创建客户 → 定义人群 → 配置素材与优惠 → 编排旅程 → 实验与反馈。所有保存均由后端验证；不会直接发送消息。</p></div></div>'+
     '<div class="section-nav" aria-label="业务模块">'+[['customer','客户与人群'],['assets','素材与优惠'],['journey','旅程编排'],['experiment','实验设计'],['feedback','事件与证据']].map(([id,label],i)=>'<button type="button" data-growth-tab="'+id+'" aria-pressed="'+(i===0)+'" class="'+(i===0?'active':'')+'">'+label+'</button>').join('')+'</div>'+
-    '<div data-growth-panel="customer" class="page-grid">'+
+    '<div data-growth-panel="customer" class="growth-editor-grid">'+
       growthForm('customer','创建客户','默认未授权，只有取得明确营销授权才可选择已授权。',growthIdField('customer_id')+growthJsonField('attributes','客户属性 JSON')+growthField('营销授权',consent),'创建客户')+
       growthForm('customer-update','更新客户与授权','属性为合并更新；留空保持原属性。',growthField('客户',growthSelect('customer_id',customersOptions,'required'))+growthJsonField('attributes','要更新的属性 JSON')+growthField('授权状态','<select name="consent"><option value="">保持不变</option><option value="false">撤回授权</option><option value="true">已有明确授权</option></select>'),'更新客户')+
       growthForm('profile','查询完整画像','查看当前客户的事件、人群、实验和投递记录。',growthField('客户',growthSelect('customer_id',customersOptions,'required')),'查询画像')+
       growthForm('segment','创建动态人群','所有属性条件同时匹配；不限制营销授权，执行时仍需后端检查。',growthIdField('segment_id')+growthNameField('name','人群名称',120)+growthJsonField('equals','匹配规则 JSON（至少一项）'),'创建人群')+
       growthForm('segment-preview','预览人群','查询后端实时计算的匹配人数与客户编号。',growthField('人群',growthSelect('segment_id',growthChoices(segments,'segment_id',x=>x.name,'请选择人群'),'required')),'预览人群')+'</div>'+
-    '<div data-growth-panel="assets" class="page-grid" hidden>'+
+    '<div data-growth-panel="assets" class="growth-editor-grid" hidden>'+
       growthForm('creative','创建营销素材','素材须与旅程步骤渠道一致。',growthIdField('creative_id')+growthField('渠道',growthSelect('channel',growthChannels))+growthNameField('title','标题')+growthField('正文','<textarea name="body" required minlength="2" maxlength="2000" rows="4"></textarea>'),'保存素材')+
       growthForm('offer','创建优惠','配置金额和最多核销次数；创建不代表核销。',growthIdField('offer_id')+growthNameField()+growthField('金额',growthInput('amount','type="number" min="0" max="1000000" step="any" required'))+growthField('最多核销次数',growthInput('max_redemptions','type="number" min="1" max="10000000" step="1" required')),'保存优惠')+'</div>'+
-    '<div data-growth-panel="journey" class="page-grid" hidden>'+
+    '<div data-growth-panel="journey" class="growth-editor-grid" hidden>'+
       growthForm('journey','编排事件旅程','支持 1–8 步。新旅程默认为未激活；下一步由真实回执推动。仅可选非演示素材和优惠。',growthIdField('journey_id')+growthNameField()+growthEventField('trigger_event','触发事件名')+growthField('目标人群',growthSelect('segment_id',segmentOptions))+'<div data-growth-steps>'+growthStep(businessCreatives,businessOffers)+'</div><button type="button" class="secondary" data-growth-add-step>＋ 添加步骤</button>','创建旅程草案')+'</div>'+
-    '<div data-growth-panel="experiment" class="page-grid" hidden>'+
+    '<div data-growth-panel="experiment" class="growth-editor-grid" hidden>'+
       growthForm('experiment','创建 A/B 实验','创建后启用稳定分组，不会自动触达用户。保留对照组；观察窗口成熟后才比较结果。',growthIdField('experiment_id')+growthNameField()+growthEventField('metric_event','转化事件名')+growthField('对照组比例 %',growthInput('control_weight','type="number" min="1" max="99" step="1" value="50" required'))+growthField('观察窗口（天）',growthInput('window_days','type="number" min="1" max="90" step="1" value="7" required')),'创建实验')+
       growthForm('report','查看实验报告','包含分组、样本成熟度与 SRM，不声明因果效果。',growthField('实验',growthSelect('experiment_id',expOptions,'required')),'读取报告')+'</div>'+
-    '<div data-growth-panel="feedback" class="page-grid" hidden>'+
+    '<div data-growth-panel="feedback" class="growth-editor-grid" hidden>'+
       growthForm('event','记录业务事件','仅记录实际发生的业务事件。事件 ID 由操作员提供，可用于安全重试。',growthIdField('event_id')+growthField('客户',growthSelect('customer_id',customersOptions,'required'))+growthEventField('name','事件名称')+growthJsonField('properties','事件属性 JSON'),'记录事件')+
       growthForm('evidence','离线策略证据','仅查询非模拟证据；证据不足时不允许推广。',growthField('目标动作',growthSelect('target_action_id',['NO_TREATMENT','free_shipping','coupon_10','push_reminder','email_guide'].map(x=>'<option>'+x+'</option>').join(''))),'查看证据')+'</div></section>';
 }
@@ -108,7 +108,7 @@ function bindGrowthEditors(creatives,offers,refresh){
       const result=body===undefined?await api('/api/growth/'+path):await growthPost(path,body);
       if(!form.isConnected||state.route!=='growthOps')return;
       status.textContent=JSON.stringify(result,null,2);
-      if(body!==undefined){toast('后端已确认保存');await refresh('已保存：'+path);}
+      if(body!==undefined){toast('后端已确认保存');await refresh('已保存：'+path+' · '+JSON.stringify(result).slice(0,400));}
     }catch(error){if(form.isConnected)status.textContent='操作失败：'+(error?.message||String(error))}
     finally{button.disabled=false}
   });
@@ -116,7 +116,7 @@ function bindGrowthEditors(creatives,offers,refresh){
 
 let growthRenderEpoch=0;
 
-const growthOptions = items => items.map(x=>'<option value="'+esc(x.customer_id)+'">'+esc(x.customer_id)+'</option>').join('');
+const growthOptions = items => growthChoices(items,'customer_id',x=>x.customer_id,'请选择客户');
 const growthMetric = (label,value) => '<div class="stat-box"><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong></div>';
 const growthRows = (items,fields) => items.length
   ? '<table class="opportunity-table"><thead><tr>'+fields.map(f=>'<th>'+esc(f[1])+'</th>').join('')+'</tr></thead><tbody>'
@@ -142,7 +142,7 @@ async function growthOperationsPage(message=''){
   const count=overview.counts;
   const origin=overview.data_origin==='synthetic_and_observed'?'包含数据库演示样例 · 非真实客户效果':'已存储业务记录';
   const customerChoices=growthOptions(customers);
-  const exposureChoices=experiments.map(x=>'<option value="'+esc(x.experiment_id)+'">'+esc(x.name)+'</option>').join('');
+  const exposureChoices=growthChoices(experiments,'experiment_id',x=>x.name,'请选择实验');
   $('#view').innerHTML=head('数据驱动增长运营','用户画像、动态人群、事件旅程、素材优惠、实验曝光与业务反馈来自同一 PostgreSQL 工作空间。')
     +'<div class="card surface-card"><strong>'+esc(origin)+'</strong><p>数据库：PostgreSQL。此页面不提交外部渠道发送；任务仅创建待投递记录，不能证明已发送。实验展示观测差异，不声称已验证因果提升。</p></div>'
     +'<p id="growth-save-status" role="status">'+esc(message)+'</p>'
@@ -163,8 +163,6 @@ async function growthOperationsPage(message=''){
     +(!journeys.some(j=>j.active)?'<p>目前没有运行中的旅程。</p>':'')+'</div>'
     +'<div class="card surface-card span-4"><div class="surface-title"><div><h2>受控操作与反馈</h2></div></div>'
     +'<div class="field"><label for="growth-customer">客户</label><select id="growth-customer">'+customerChoices+'</select></div>'
-    +'<div class="field"><label for="growth-event-name">事件名</label><input id="growth-event-name" value="signup" maxlength="80" /></div>'
-    +'<button class="secondary" id="growth-record-event" type="button">记录事件并触发旅程</button>'
     +'<button class="secondary" id="growth-process" type="button">处理到期任务（不发送）</button>'
     +'<div class="field"><label for="growth-experiment">实验</label><select id="growth-experiment">'+exposureChoices+'</select></div>'
     +'<button class="secondary" id="growth-expose" type="button">记录一次显式曝光</button>'
@@ -198,6 +196,7 @@ async function growthOperationsPage(message=''){
       ['synthetic','数据来源',x=>x.synthetic?'模拟':'业务']])+'</div></div>';
   bindGrowthEditors(creatives,offers,growthOperationsPage);
   const runAction=async (button,request)=>{
+    if(button.disabled)return;
     button.disabled=true;
     const message=$('#growth-action-result');
     try{
@@ -215,14 +214,6 @@ async function growthOperationsPage(message=''){
     api('/api/growth/journeys/'+encodeURIComponent(e.currentTarget.dataset.stopJourney)+'/stop',{
       method:'POST',body:JSON.stringify({})
     })));
-  $('#growth-record-event').onclick=e=>runAction(e.currentTarget,()=>{
-    const name=$('#growth-event-name').value.trim();
-    if(!$('#growth-customer').value)throw Error('请选择客户');
-    return api('/api/growth/events',{method:'POST',body:JSON.stringify({
-      event_id:growthId('ui_event'),
-      customer_id:$('#growth-customer').value,name
-    })});
-  });
   $('#growth-process').onclick=e=>runAction(e.currentTarget,()=>
     api('/api/growth/journeys/process',{method:'POST',body:JSON.stringify({limit:50})}));
   $('#growth-personalize').onclick=e=>runAction(e.currentTarget,async()=>{
