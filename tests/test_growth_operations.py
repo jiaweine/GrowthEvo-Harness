@@ -26,6 +26,10 @@ class _Tx:
         return [deepcopy(v) for (name, _), v in sorted(self.records.items())
                 if name == kind][:limit]
 
+    def for_customer(self, kind, customer_id, *, limit=2000):
+        return [deepcopy(v) for (name, _), v in sorted(self.records.items())
+                if name == kind and v.get("customer_id") == customer_id][:limit]
+
     def put(self, kind, key, data, *, new=False):
         if new and (kind, key) in self.records:
             raise GrowthConflict("already exists")
