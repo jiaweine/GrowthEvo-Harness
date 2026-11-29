@@ -48,8 +48,18 @@ const navigate = async (route, predicate) => {
   await evaluate("document.fonts.ready.then(() => true)");
   await sleep(400);
 };
+const fontChecks = {};
 const shot = async (name, check) => {
   await wait(check, name);
+  await evaluate("document.fonts.ready.then(() => true)");
+  const { root } = await call("DOM.getDocument");
+  const { nodeId } = await call("DOM.querySelector", { nodeId: root.nodeId, selector: ".brand-subtitle" });
+  if (!nodeId) throw Error("Chinese font probe missing");
+  const { fonts } = await call("CSS.getPlatformFontsForNode", { nodeId });
+  if (!fonts.some(f => /Noto Sans CJK/i.test(f.familyName) && f.glyphCount >= 5))
+    throw Error("Chinese glyph coverage failed: " + JSON.stringify(fonts));
+  fontChecks[name] = fonts;
+  console.log(name + " actual Chinese glyph fonts: " + JSON.stringify(fonts));
   const { data } = await call("Page.captureScreenshot", { format: "png", fromSurface: true, captureBeyondViewport: false });
   const bytes = Buffer.from(data, "base64");
   if (bytes.length < 10000) throw Error("Screenshot unexpectedly small: " + name);
@@ -58,6 +68,8 @@ const shot = async (name, check) => {
 };
 try {
   await call("Page.enable");
+  await call("DOM.enable");
+  await call("CSS.enable");
   await call("Emulation.setDeviceMetricsOverride", { width: 1680, height: 1050, deviceScaleFactor: 1, mobile: false });
   await wait("typeof go === 'function' && document.querySelector('#view') && !document.querySelector('#view').innerText.includes('正在加载')", "app");
   await navigate("agent", "!!document.querySelector('#aw-tool-list') && !!document.querySelector('#aw-chat-mount')");
@@ -77,6 +89,7 @@ try {
     mode: "api",
     data: "isolated PostgreSQL example workspace; no production customer data",
     viewport: [1680, 1050],
+    rendered_chinese_fonts: fontChecks,
     pages: ["agent", "customer-360", "growth-operations", "evolution"]
   }, null, 2) + "\n");
 } finally { ws.close(); }
