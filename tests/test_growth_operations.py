@@ -1025,3 +1025,83 @@ def test_paired_contrast_uses_logged_propensities_and_frozen_strata():
     row["propensity"] = .5
     with pytest.raises(GrowthConflict, match="invalid logged"):
         service.contrast_evidence("free_shipping", "checkout")
+
+
+def test_shadow_uplift_uses_existing_dr_learner_and_independent_time_holdout():
+    from datetime import timedelta
+    from growthevo.web.growth_uplift import ShadowUpliftEvaluator
+
+    fake = _FakeStore()
+    now = datetime.now(timezone.utc)
+    training_at = now - timedelta(days=40)
+    holdout_at = now - timedelta(days=10)
+    strata = ("no_purchase_90d", "single_purchase_90d", "repeat_purchase_90d")
+    for split, per_arm, at in (("train", 28, training_at), ("held", 12, holdout_at)):
+        for index, stratum in enumerate(strata):
+            for treatment in (False, True):
+                action = "free_shipping" if treatment else "NO_TREATMENT"
+                for number in range(per_arm):
+                    key = f"{split}_{index}_{int(treatment)}_{number:02d}"
+                    fake.records[("personalizations", key)] = {
+                        "request_id": key, "decision_id": key, "customer_id": key,
+                        "placement": "shadow_test", "synthetic": False,
+                        "created_at": at.isoformat(), "action_id": action,
+                        "propensity": .5, "action_distribution": {"free_shipping": .5, "NO_TREATMENT": .5},
+                        "feature_context": {"version": "observed-v1", "as_of": at.isoformat(),
+                                            "purchase_stratum": stratum},
+                        "exposure_confirmed": False,
+                    }
+                    successes = (3 if treatment else 1) if index == 0 else (
+                        (1 if treatment else 3) if index == 1 else 2)
+                    if number % 4 < successes:
+                        occurred = (at + timedelta(days=1)).isoformat()
+                        fake.records[("events", key)] = {
+                            "event_id": key, "customer_id": key, "name": "purchase",
+                            "occurred_at": occurred, "ingested_at": occurred, "synthetic": False,
+                        }
+    service = ShadowUpliftEvaluator(fake, "test")
+    result = service.evaluate("free_shipping", "shadow_test")
+    assert result["status"] == "shadow_diagnostic_only", result
+    assert result["training_units"] == 168
+    assert result["holdout_units"] == 72
+    assert result["embargo_units"] == 0
+    assert result["causal_claim"] is False and result["promotion_allowed"] is False
+    assert [row["shadow_action_id"] for row in result["strata"]] == [
+        "free_shipping", "NO_TREATMENT", "NO_TREATMENT",
+    ]
+    assert result["estimate"]["difference_pp"] == pytest.approx(100 / 6)
+    assert result["estimate"]["shadow_treatment_fraction"] == pytest.approx(1 / 3)
+    assert "train_0_" not in str(result) and "held_0_" not in str(result)
+    assert result["evaluation_fingerprint"] == service.evaluate("free_shipping", "shadow_test")["evaluation_fingerprint"]
+
+    # Held-out outcomes must not alter the model's fixed shadow choices.
+    for (kind, key) in list(fake.records):
+        if kind == "events" and key.startswith("held_"):
+            del fake.records[(kind, key)]
+    changed = service.evaluate("free_shipping", "shadow_test")
+    assert changed["strata"] == result["strata"]
+    assert changed["estimate"]["difference_pp"] == 0
+    assert changed["evaluation_fingerprint"] != result["evaluation_fingerprint"]
+
+    # Late backfills are not allowed to leak into historical training labels.
+    key = "train_0_1_03"
+    fake.records[("events", key)] = {
+        "event_id": key, "customer_id": key, "name": "purchase", "synthetic": False,
+        "occurred_at": (training_at + timedelta(days=1)).isoformat(),
+        "ingested_at": now.isoformat(),
+    }
+    late = service.evaluate("free_shipping", "shadow_test")
+    assert late["excluded"]["late_outcome_events"] == 1
+    assert late["strata"] == result["strata"]
+    del fake.records[("events", key)]["ingested_at"]
+    blocked = service.evaluate("free_shipping", "shadow_test")
+    assert blocked["status"] == "missing_outcome_provenance" and blocked["estimate"] is None
+
+    del fake.records[("events", key)]
+    decision = fake.records[("personalizations", key)]
+    decision["action_distribution"] = {"free_shipping": .01, "NO_TREATMENT": .99}
+    decision["propensity"] = .01
+    blocked = service.evaluate("free_shipping", "shadow_test")
+    assert blocked["status"] == "insufficient_overlap" and blocked["estimate"] is None
+    assert service.evaluate("free_shipping", "other_placement")["estimate"] is None
+    assert service.evaluate("free_shipping", "shadow_test", synthetic=True)["estimate"] is None
