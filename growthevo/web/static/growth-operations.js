@@ -61,7 +61,8 @@ function growthEditors(customers,segments,creatives,offers,experiments){
       growthForm('event','记录业务事件','仅记录实际发生的业务事件。事件 ID 由操作员提供，可用于安全重试。',growthIdField('event_id')+growthField('客户',growthSelect('customer_id',customersOptions,'required'))+growthEventField('name','事件名称')+growthJsonField('properties','事件属性 JSON'),'记录事件')+
       growthForm('identity-event','按外部身份记录事件','仅对已绑定且有效的身份记录实际事件；不自动关联历史。',growthIdField('event_id')+growthField('身份来源命名空间',growthInput('namespace','required pattern="[a-z][a-z0-9_\\-]{1,39}" maxlength="40" placeholder="例如 web_device"'))+growthField('外部不透明 ID',growthInput('external_id','required minlength="8" maxlength="128" autocomplete="off"'))+growthEventField('name','事件名称')+growthJsonField('properties','事件属性 JSON'),'记录关联事件')+
       growthForm('evidence','离线策略证据','仅查询非模拟证据；证据不足时不允许推广。',growthField('目标动作',growthSelect('target_action_id',['NO_TREATMENT','free_shipping','coupon_10','push_reminder','email_guide'].map(x=>'<option>'+x+'</option>').join(''))),'查看证据')+
-      growthForm('contrast','增量效果诊断','同一展示位置、已确认曝光的 IPS 对照比较；不表示已验证因果效果。',growthField('治疗动作',growthSelect('target_action_id',['free_shipping','coupon_10','push_reminder','email_guide'].map(x=>'<option>'+x+'</option>').join('')))+growthField('展示位置',growthInput('placement','required maxlength="100" minlength="2" value="growth_workspace"'))+growthField('决策时购买分层',growthSelect('stratum','<option value="all">全部</option><option value="no_purchase_90d">近90天无购买</option><option value="single_purchase_90d">近90天单次购买</option><option value="repeat_purchase_90d">近90天重复购买</option>')),'比较不干预组')+'</div></section>';
+      growthForm('contrast','增量效果诊断','同一展示位置、已确认曝光的 IPS 对照比较；不表示已验证因果效果。',growthField('治疗动作',growthSelect('target_action_id',['free_shipping','coupon_10','push_reminder','email_guide'].map(x=>'<option>'+x+'</option>').join('')))+growthField('展示位置',growthInput('placement','required maxlength="100" minlength="2" value="growth_workspace"'))+growthField('决策时购买分层',growthSelect('stratum','<option value="all">全部</option><option value="no_purchase_90d">近90天无购买</option><option value="single_purchase_90d">近90天单次购买</option><option value="repeat_purchase_90d">近90天重复购买</option>')),'比较不干预组')+
+      growthForm('shadow-uplift','Uplift 影子策略验证','复用交叉拟合 DR Learner；仅评估成熟的二元决策日志，按时间独立留出。不会改变在线策略。',growthField('治疗动作',growthSelect('target_action_id',['free_shipping','coupon_10','push_reminder','email_guide'].map(x=>'<option>'+x+'</option>').join('')))+growthField('展示位置',growthInput('placement','required maxlength="100" minlength="2" value="growth_workspace"')),'运行离线验证')+'</div></section>';
 }
 function growthPayload(kind,form,creatives){
   const d=new FormData(form), val=k=>String(d.get(k)||'').trim(), num=k=>Number(val(k));
@@ -96,6 +97,7 @@ function growthPayload(kind,form,creatives){
     case 'profile':return ['customers/'+growthKey(val('customer_id'))];
     case 'segment-preview':return ['segments/'+growthKey(val('segment_id'))+'/preview'];
     case 'report':return ['experiments/'+growthKey(val('experiment_id'))+'/report'];
+    case 'shadow-uplift':return ['personalization/shadow-uplift?'+new URLSearchParams({target_action_id:val('target_action_id'),placement:val('placement')}).toString()];
     case 'contrast':return ['personalization/contrast-evidence?'+new URLSearchParams({target_action_id:val('target_action_id'),placement:val('placement'),stratum:val('stratum')}).toString()];
     case 'evidence':return ['personalization/offline-evidence?target_action_id='+growthKey(val('target_action_id'))];
     default:throw Error('未知业务操作');
@@ -103,6 +105,16 @@ function growthPayload(kind,form,creatives){
 }
 let growthSelectedTab='customer';
 let growthSelectedCustomer='';
+function growthShadowMarkup(result){
+  const labels={shadow_diagnostic_only:'影子评估 · 禁止自动推广',insufficient_evidence:'成熟训练或留出证据不足',insufficient_overlap:'分配概率支持不足',insufficient_feature_support:'特征支持不足',insufficient_holdout_support:'留出集有效样本不足'};
+  const n=v=>typeof v==='number'&&Number.isFinite(v)?v.toFixed(2):'—';
+  const e=result.estimate, strata={no_purchase_90d:'近90天无购买',single_purchase_90d:'近90天单次购买',repeat_purchase_90d:'近90天重复购买'};
+  return '<div class="people-actions">'+peopleStatus(labels[result.status]||'无法评估',e?'':'warning')+'</div>'+
+    '<dl class="people-kv">'+[['模型协议版本',result.model_version],['符合条件的决策',result.eligible_units],['训练 / 留出 / 隔离样本',result.training_units+' / '+result.holdout_units+' / '+result.embargo_units],['留出开始时间',peopleDate(result.holdout_start)],['排除非二元策略',result.excluded?.not_exact_binary_policy||0],['缺少历史特征',result.excluded?.missing_feature_context||0],['弱重叠 / 未成熟',String(result.excluded?.weak_overlap||0)+' / '+String(result.excluded?.immature||0)]].map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(peopleText(v))+'</dd>').join('')+'</dl>'+
+    '<h3>分层影子动作</h3>'+peopleTable(result.strata||[],[['决策时分层',x=>strata[x.stratum]||x.stratum],['训练动作 / 对照',x=>x.training_treatment_units+' / '+x.training_control_units],['预测差（百分点）',x=>n(x.predicted_difference_pp)],['支持',x=>x.support_eligible?'满足':'不足'],['影子动作',x=>x.shadow_action_id]])+
+    (e?'<dl class="people-kv">'+[['留出策略 IPS',n(e.policy_ips_rate*100)+'%'],['留出不干预 IPS',n(e.control_ips_rate*100)+'%'],['诊断差（百分点）',n(e.difference_pp)],['近似 95% 区间',e.approximate_95_interval_pp.map(n).join(' ~ ')],['有效样本量（策略 / 对照）',n(result.policy_ess)+' / '+n(result.control_ess)],['评估指纹',result.evaluation_fingerprint]].map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>':'<p>没有满足验证门槛的策略估计。</p>')+
+    '<p>以首次决策及 7 天购买为观察单位，不要求确认曝光。仅限指定动作与不干预的二元分配；诊断差不是已验证因果增量、利润或自动上线依据。</p>';
+}
 function growthContrastMarkup(result){
   const labels={diagnostic_only:'仅诊断 · 禁止自动推广',insufficient_evidence:'成熟证据不足',insufficient_overlap:'分配概率支持不足'};
   const number=v=>typeof v==='number'&&Number.isFinite(v)?v.toFixed(2):'—';
@@ -137,7 +149,7 @@ function bindGrowthEditors(creatives,offers,refresh){
       const [path,body]=growthPayload(form.dataset.growthForm,form,creatives);
       const result=body===undefined?await api('/api/growth/'+path):await growthPost(path,body);
       if(!form.isConnected||state.route!=='growthOps')return;
-      if(form.dataset.growthForm==='contrast')status.innerHTML=growthContrastMarkup(result);else status.textContent=JSON.stringify(result,null,2);
+      if(form.dataset.growthForm==='contrast')status.innerHTML=growthContrastMarkup(result);else if(form.dataset.growthForm==='shadow-uplift')status.innerHTML=growthShadowMarkup(result);else status.textContent=JSON.stringify(result,null,2);
       if(body!==undefined){toast('后端已确认保存');await refresh('已保存：'+path+' · '+JSON.stringify(result).slice(0,400));}
     }catch(error){if(form.isConnected)status.textContent='操作失败：'+(error?.message||String(error))}
     finally{button.disabled=false}
@@ -199,6 +211,7 @@ async function growthOperationsPage(message=''){
     +'<div class="field"><label for="growth-budget">可用预算</label><input id="growth-budget" type="number" min="0" max="1000000" value="0"></div>'
     +'<div class="field"><label for="growth-frequency">剩余触达次数</label><input id="growth-frequency" type="number" min="0" max="100" step="1" value="0"></div>'
     +'<label><input type="checkbox" id="growth-confirm-experiment"> 我确认所选客户已实际看到实验分组</label>'
+    +'<div class="field"><label for="growth-candidate-mode">候选动作</label><select id="growth-candidate-mode"><option value="default">原有多动作策略</option><option value="free_shipping">首单免邮 + 不干预</option><option value="coupon_10">优惠券 + 不干预</option><option value="push_reminder">消息提醒 + 不干预</option><option value="email_guide">产品引导 + 不干预</option></select></div>'
     +'<button class="secondary" id="growth-personalize" type="button">生成个体化决策（不发送）</button>'
     +'<div class="field"><label for="growth-decision-select">待确认决策</label><select id="growth-decision-select">'+growthChoices(personalization.recent_decisions.filter(x=>!x.exposure_confirmed),'request_id',x=>x.customer_id+' · '+x.action_id+' · '+x.request_id,'请选择实际曝光决策')+'</select></div>'
     +'<label><input type="checkbox" id="growth-confirm-actual"> 我确认此决策已在真实界面曝光（不代表发送）</label>'
@@ -259,10 +272,12 @@ async function growthOperationsPage(message=''){
     if(!customer)throw Error('请选择客户');
     const budget=$('#growth-budget'),frequency=$('#growth-frequency');
     if(!budget.checkValidity()||!frequency.checkValidity()||budget.value===''||frequency.value==='')throw Error('请填写有效预算与触达次数');
+    const mode=$('#growth-candidate-mode').value;
+    const candidates=mode==='default'?['NO_TREATMENT','free_shipping','coupon_10']:['NO_TREATMENT',mode];
     const result=await api('/api/growth/personalization/decide',{
       method:'POST',body:JSON.stringify({
         customer_id:$('#growth-customer').value,request_id,
-        placement:'growth_workspace',candidate_action_ids:['NO_TREATMENT','free_shipping','coupon_10'],
+        placement:'growth_workspace',candidate_action_ids:candidates,
         consent_state:customer.consent===true,frequency_remaining:Number(frequency.value),budget_remaining:Number(budget.value)
       })
     });
