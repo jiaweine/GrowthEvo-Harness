@@ -37,8 +37,28 @@ def _customer_revision(customer: dict[str, Any]) -> str:
                              ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
-def _matches(customer: dict[str, Any], segment: dict[str, Any]) -> bool:
-    return all(customer["attributes"].get(k) == v for k, v in segment["equals"].items())
+def _observed_events(customer: dict[str, Any], events: list[dict[str, Any]],
+                     now: datetime) -> list[tuple[datetime, str]]:
+    return [(at, e["name"]) for e in events
+            if bool(e.get("synthetic")) == bool(customer.get("synthetic"))
+            and (at := datetime.fromisoformat(e["occurred_at"])) <= now]
+
+
+def _matches(tx: Any, customer: dict[str, Any], segment: dict[str, Any], *,
+             now: datetime | None = None,
+             events: list[dict[str, Any]] | None = None) -> bool:
+    if not all(customer["attributes"].get(k) == v for k, v in segment["equals"].items()):
+        return False
+    rule = segment.get("behavior")
+    if rule is None:
+        return True
+    now = now or _now()
+    if events is None:
+        events = tx.for_customer("events", customer["customer_id"])
+    since = now - timedelta(days=rule["window_days"])
+    count = sum(at >= since and name == rule["event_name"]
+                for at, name in _observed_events(customer, events, now))
+    return count >= rule["count"] if rule["operator"] == "at_least" else count <= rule["count"]
 
 
 def _journey_block_reason(tx: Any, customer: dict[str, Any],
@@ -51,7 +71,7 @@ def _journey_block_reason(tx: Any, customer: dict[str, Any],
     if bool(customer.get("synthetic")) != bool(journey.get("synthetic")):
         return "customer and journey have different data origins"
     segment_id = journey["segment_id"]
-    if segment_id and not _matches(customer, _require(tx, "segments", segment_id)):
+    if segment_id and not _matches(tx, customer, _require(tx, "segments", segment_id)):
         return "customer no longer matches journey segment"
     return None
 
@@ -113,9 +133,7 @@ class GrowthOperations:
             events = tx.for_customer("events", customer_id)
             now = _now()
             # These features describe recorded behavior, never model predictions.
-            observed = [(datetime.fromisoformat(e["occurred_at"]), e["name"])
-                        for e in events if bool(e.get("synthetic")) == bool(customer.get("synthetic"))]
-            observed = [(at, name) for at, name in observed if at <= now]
+            observed = _observed_events(customer, events, now)
             last = max((at for at, _ in observed), default=None)
             recent = [(at, name) for at, name in observed if at >= now - timedelta(days=30)]
             features = {
@@ -127,12 +145,22 @@ class GrowthOperations:
                 "events_30d": len(recent),
                 "purchase_events_30d": sum(name == "purchase" for _, name in recent),
             }
+            tags = []
+            if last is None:
+                tags.append("no_recorded_activity")
+            elif last >= now - timedelta(days=7):
+                tags.append("active_7d")
+            elif last < now - timedelta(days=30):
+                tags.append("inactive_30d")
+            if features["purchase_events_30d"]:
+                tags.append("purchased_30d")
             return {
                 "customer": customer,
                 "events": events,
                 "behavior_features": features,
+                "behavior_tags": tags,
                 "revision": _customer_revision(customer),
-                "segments": [s["segment_id"] for s in tx.all("segments") if _matches(customer, s)],
+                "segments": [s["segment_id"] for s in tx.all("segments") if _matches(tx, customer, s, now=now, events=events)],
                 "experiments": tx.for_customer("assignments", customer_id),
                 "deliveries": tx.for_customer("deliveries", customer_id),
                 "jobs": tx.for_customer("jobs", customer_id),
@@ -145,8 +173,11 @@ class GrowthOperations:
     def segment_preview(self, segment_id: str) -> dict[str, Any]:
         def preview(tx: Any) -> dict[str, Any]:
             segment = _require(tx, "segments", segment_id)
-            matched = [c["customer_id"] for c in tx.all("customers") if _matches(c, segment)]
-            return {"segment_id": segment_id, "size": len(matched), "customer_ids": matched}
+            now = _now()
+            matched = [c["customer_id"] for c in tx.all("customers")
+                       if _matches(tx, c, segment, now=now)]
+            return {"segment_id": segment_id, "size": len(matched), "customer_ids": matched,
+                    "as_of": _iso(now)}
         return self._read(preview)
 
     def create_experiment(self, data: dict[str, Any]) -> dict[str, Any]:
