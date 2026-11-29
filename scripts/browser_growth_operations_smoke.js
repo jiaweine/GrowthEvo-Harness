@@ -37,21 +37,24 @@
   };
   window.addEventListener('DOMContentLoaded',()=>setTimeout(()=>void (async()=>{
     await wait(()=>runtimeAvailability==='ready','API not ready');
-    go('growthOps');
+    await go('growthOps');
     await wait(()=>form('customer')&&document.querySelector('#view').dataset.renderedRoute==='growthOps','growth workspace did not render');
     const suffix=Date.now().toString(36);
     const id=name=>'browser_'+name+'_'+suffix;
-    const customer=id('customer'),segment=id('segment'),creative=id('creative'),offer=id('offer'),journey=id('journey'),experiment=id('exp'),event=id('event');
+    const customer=id('customer'),segment=id('segment'),behaviorSegment=id('behavior_segment'),creative=id('creative'),offer=id('offer'),journey=id('journey'),experiment=id('exp'),event=id('event');
     await save('customer',{customer_id:customer,attributes:JSON.stringify({browser_cohort:suffix}),consent:'true'},'customers');
     await save('segment',{segment_id:segment,name:'Browser cohort',equals:JSON.stringify({browser_cohort:suffix})},'segments');
     const preview=fill('segment-preview',{segment_id:segment});
     preview.requestSubmit();
     await wait(()=>preview.querySelector('[data-growth-result]').textContent.includes(customer),'segment preview missing customer');
+    await save('segment',{segment_id:behaviorSegment,name:'Recent signup audience',equals:JSON.stringify({browser_cohort:suffix}),behavior_event:'browser_signup',behavior_window:'7',behavior_operator:'at_least',behavior_count:'1'},'segments');
+    const before=await api('/api/growth/segments/'+behaviorSegment+'/preview');
+    assert(before.size===0,'behavior group must not match before event');
     tab('assets');
     await save('creative',{creative_id:creative,channel:'email',title:'Browser welcome',body:'Welcome to our workspace'},'creatives');
     await save('offer',{offer_id:offer,name:'Browser discount',amount:'10',max_redemptions:'100'},'offers');
     tab('journey');
-    await save('journey',{journey_id:journey,name:'Browser journey',trigger_event:'browser_signup',segment_id:segment,creative_id:creative,offer_id:offer,delay_seconds:'0'},'journeys');
+    await save('journey',{journey_id:journey,name:'Browser journey',trigger_event:'browser_signup',segment_id:behaviorSegment,creative_id:creative,offer_id:offer,delay_seconds:'0'},'journeys');
     const activate=document.querySelector('[data-activate-journey="'+journey+'"]');
     assert(activate,'activate button missing');
     const oldConfirm=window.confirm;
@@ -61,6 +64,8 @@
     await wait(()=>document.querySelector('[data-stop-journey="'+journey+'"]'),'journey not activated');
     tab('feedback');
     await save('event',{event_id:event,customer_id:customer,name:'browser_signup',properties:'{}'},'events');
+    const after=await api('/api/growth/segments/'+behaviorSegment+'/preview');
+    assert(after.customer_ids.includes(customer),'event did not update dynamic audience');
     const process=document.querySelector('#growth-process');
     process.click();
     await wait(()=>!process.isConnected,'queue processing not refreshed');
@@ -91,6 +96,9 @@
     await wait(()=>document.querySelector('#people-edit'),'profile failed to load');
     assert(document.querySelector('#people-detail').textContent.includes(customer),'wrong profile');
     assert(document.querySelector('#people-detail-body').textContent.includes('近期行为特征'),'observed features missing');
+    assert(document.querySelector('#people-detail-body').textContent.includes('近 7 天活跃'),'dynamic activity tag missing');
+    document.querySelector('[data-people-tab="segments"]').click();
+    assert(document.querySelector('#people-detail-body').textContent.includes('Recent signup audience'),'behavior audience missing from profile');
     document.querySelector('[data-people-tab="activity"]').click();
     assert(document.querySelector('#people-detail-body').textContent.includes('browser_signup'),'profile missing event timeline');
     document.querySelector('[data-people-tab="delivery"]').click();
@@ -111,7 +119,7 @@
     assert(verified.jobs.some(j=>j.journey_id===journey),'profile API missing scoped job');
     assert(verified.behavior_features.events_7d>=1,'recent recorded events missing');
     document.querySelector('#people-open-growth').click();
-    await wait(()=>document.querySelector('#growth-customer')?.value===customer,'profile customer was not preselected in operations');
+    await wait(()=>document.querySelector('#growth-customer')?.value===customer&&document.querySelector('[data-growth-tab="feedback"]')?.getAttribute('aria-pressed')==='true','profile customer was not preselected in operations');
     finish('GROWTH_BROWSER_SMOKE_PASS');
   })().catch(error=>finish('GROWTH_BROWSER_SMOKE_FAIL: '+error.message)),0));
 })();
