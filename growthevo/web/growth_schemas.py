@@ -40,16 +40,33 @@ class BehaviorRule(RequestModel):
     count: int = Field(ge=0, le=2000)
 
 
+class ValueRule(RequestModel):
+    metric: Literal["recency_days", "purchase_events_90d", "recorded_amount_90d"]
+    operator: Literal["at_least", "at_most"]
+    threshold: float = Field(ge=0, le=1000000000000000, allow_inf_nan=False)
+    currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
+
+    @model_validator(mode="after")
+    def validate_metric(self) -> "ValueRule":
+        if self.metric == "recorded_amount_90d":
+            if self.currency is None:
+                raise ValueError("monetary rule requires explicit currency")
+        elif self.currency is not None or not self.threshold.is_integer():
+            raise ValueError("nonmonetary rules require whole numbers and no currency")
+        return self
+
+
 class SegmentInput(RequestModel):
     segment_id: str = Field(pattern=KEY_PATTERN)
     name: str = Field(min_length=2, max_length=120)
     equals: dict[str, str | int | float | bool] = Field(default_factory=dict, max_length=12)
     behavior: BehaviorRule | None = None
+    value_rule: ValueRule | None = None
 
     @model_validator(mode="after")
     def require_rule(self) -> "SegmentInput":
-        if not self.equals and self.behavior is None:
-            raise ValueError("at least one attribute or behavior rule is required")
+        if not self.equals and self.behavior is None and self.value_rule is None:
+            raise ValueError("at least one attribute, behavior or value rule is required")
         return self
 
 
