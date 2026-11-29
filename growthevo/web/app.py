@@ -351,6 +351,7 @@ def create_app() -> Any:
     app.include_router(growth_router(
         growth_store, production=settings.production,
         seed_demo=not settings.production and not settings.synthetic_data,
+        demo_preview=settings.synthetic_data,
     ))
     app.state.growth_store = growth_store
     app.state.decision_engine = decision_engine
