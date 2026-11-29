@@ -68,9 +68,10 @@ def growth_router(store: GrowthStore | None, *, production: bool,
                            consent: bool | None = None,
                            offset: int = Query(default=0, ge=0, le=1000000),
                            limit: int = Query(default=12, ge=1, le=100)) -> dict[str, Any]:
-        return read_customer_context(request).customer_directory(
+        result = read_customer_context(request).customer_directory(
             query=q.strip(), origin=origin, consent=consent, offset=offset, limit=limit,
         )
+        return {**result, "read_only": preview is not None}
 
     @router.get("/customers")
     def customers(request: Request) -> list[dict[str, Any]]:
