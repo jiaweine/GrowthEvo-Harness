@@ -177,3 +177,16 @@ class PersonalizationInput(RequestModel):
 
 class PersonalizationExposureInput(RequestModel):
     surface: str = Field(min_length=2, max_length=100)
+
+
+class ShadowVersionInput(RequestModel):
+    version_id: str = Field(pattern=KEY_PATTERN)
+    target_action_id: Literal["free_shipping", "coupon_10", "push_reminder", "email_guide"]
+    placement: str = Field(min_length=2, max_length=100)
+    synthetic: StrictBool = False
+
+
+class ShadowReviewInput(RequestModel):
+    action: Literal["acknowledge", "reject", "withdraw"]
+    reason: str = Field(min_length=5, max_length=1000)
+    expected_revision: int = Field(ge=0, le=2, strict=True)
