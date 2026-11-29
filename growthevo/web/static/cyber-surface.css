@@ -346,3 +346,66 @@ body.sidebar-collapsed .brand-name:after{color:#e3fcfa}
 .evo-source,.eval-cell span,.studio-step span,.field label,.metric-chip span{font-size:11px;line-height:1.6}
 .eval-cell strong{font-size:14px;line-height:1.5}
 .evo-head strong,.studio-step strong{font-size:13px}
+
+/* Customer 360 — directory and profile, Nightfall shared tokens. */
+.people-topline,.people-actions,.people-pagination,.people-profile-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.people-topline,.people-pagination,.people-profile-head{justify-content:space-between}
+.people-topline{margin-bottom:16px}
+.people-eyebrow{font-size:11px;font-weight:650;letter-spacing:.05em;color:var(--muted)}
+.people-notice{font-size:12px;color:var(--muted);margin:12px 0 18px}
+.people-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0}
+.people-metrics>div{border:1px solid var(--line);border-radius:10px;padding:13px;min-width:0;background:var(--panel)}
+.people-metrics span{display:block;font-size:12px;color:var(--muted)}
+.people-metrics strong{display:block;font-size:26px;line-height:1.4;font-weight:650;font-variant-numeric:tabular-nums}
+.people-workspace{display:grid;grid-template-columns:minmax(255px,.8fr) minmax(0,1.6fr);gap:14px;align-items:start}
+.people-directory,.people-detail{min-width:0;padding:16px}
+.people-directory h2,.people-detail h2{font-size:17px;margin:0 0 12px;overflow-wrap:anywhere}
+.people-profile-head h2{font-size:20px;margin:2px 0 7px}
+.people-search-label,.people-filters label,.people-editor label{display:grid;gap:6px;font-size:12px;color:var(--muted);min-width:0}
+.people-directory input,.people-directory select,.people-editor input,.people-editor select{width:100%;min-width:0;box-sizing:border-box;padding:9px 10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:7px;font:inherit;font-size:13px}
+.people-filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0 16px}
+.people-row{display:flex;align-items:center;gap:10px;width:100%;min-height:68px;text-align:left;background:transparent;border:1px solid transparent;border-bottom-color:var(--line);padding:10px 7px;color:var(--ink);cursor:pointer}
+.people-row:hover,.people-row.selected{background:var(--cyber-raised);border-color:var(--line);border-radius:8px}
+.people-row.selected{border-color:var(--accent)}
+.people-avatar{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:9px;color:var(--accent);background:#183642;font-weight:700;font-size:12px}
+.people-identity .people-avatar{width:50px;height:50px;font-size:19px}
+.people-row-copy{min-width:0;flex:1;overflow-wrap:anywhere}
+.people-row-copy strong,.people-row-copy small{display:block}
+.people-row-copy small{font-size:11px;color:var(--muted);margin-top:3px}
+.people-row-tags{display:grid;justify-items:end;gap:4px;flex:none}
+.people-pill{display:inline-block;font-size:11px;font-weight:550;padding:2px 7px;border:1px solid var(--line);border-radius:5px;color:var(--muted);overflow-wrap:anywhere;max-width:100%}
+.people-pill.success{color:var(--green);border-color:#285449}
+.people-pill.warning{color:var(--amber);border-color:#654c36}
+.people-pagination{margin-top:14px;font-size:11px;color:var(--muted)}
+.people-pagination button{padding:0 9px;min-height:34px}
+.people-workspace button:disabled{opacity:.45;cursor:not-allowed}
+.people-identity{display:flex;align-items:center;gap:12px;min-width:0;flex:1}
+.people-identity>div:last-child{min-width:0}
+.people-identity p{margin:0}
+.people-tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);margin:18px 0}
+.people-tabs button{background:transparent;border:0;border-bottom:2px solid transparent;color:var(--muted);font:inherit;font-size:12px;white-space:nowrap;padding:10px 9px;cursor:pointer}
+.people-tabs button.active{color:var(--accent);border-bottom-color:var(--accent)}
+.people-detail h3{font-size:14px;margin:14px 0 10px;color:var(--ink)}
+.people-detail-body p,.people-editor p{font-size:12px;color:var(--muted);line-height:1.6}
+.people-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.people-detail-grid section{border:1px solid var(--line);border-radius:8px;padding:12px;min-width:0}
+.people-kv{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:9px;font-size:12px}
+.people-kv dt{color:var(--muted)}.people-kv dd{margin:0;overflow-wrap:anywhere}
+.people-empty{padding:28px 12px;text-align:center;color:var(--muted);font-size:13px;line-height:1.7}
+.people-empty button{margin-top:12px}
+.people-scroll{overflow:auto;max-height:440px}
+.people-table{border-collapse:collapse;width:100%;text-align:left;font-size:12px}
+.people-table th,.people-table td{padding:11px 9px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.people-table th{position:sticky;top:0;background:var(--panel);color:var(--muted);white-space:nowrap}
+.people-timeline{list-style:none;margin:0;padding:0;max-height:520px;overflow:auto}
+.people-timeline li{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.people-timeline-dot{width:8px;height:8px;margin-top:6px;border-radius:50%;background:var(--accent)}
+.people-timeline strong,.people-timeline small{display:block;overflow-wrap:anywhere}
+.people-timeline small,.people-timeline time{font-size:11px;color:var(--muted)}
+.people-editor{display:grid;gap:14px}.people-editor h3,.people-editor p{margin:0}
+.people-editor .people-attributes{display:grid;gap:8px}
+.people-attr-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(72px,.55fr) minmax(0,1fr) auto;gap:6px;align-items:center}
+.people-attr-row button{padding:0 8px;font-size:11px}
+.people-meta{display:grid;gap:4px;color:var(--muted);overflow-wrap:anywhere}
+@media(max-width:1350px){.people-workspace{grid-template-columns:minmax(0,1fr)}.people-directory #people-list{max-height:350px;overflow:auto}}
+@media(max-width:600px){.people-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.people-detail-grid{grid-template-columns:1fr}.people-attr-row{grid-template-columns:minmax(0,1fr) 82px}.people-timeline li{grid-template-columns:12px minmax(0,1fr)}.people-timeline time{grid-column:2}.people-directory,.people-detail{padding:12px}.people-row{min-height:64px}}
