@@ -63,13 +63,15 @@ try {
   await navigate("agent", "!!document.querySelector('#aw-tool-list') && !!document.querySelector('#aw-chat-mount')");
   await shot("agent", "!!document.querySelector('#aw-telemetry') && !document.querySelector('#aw-telemetry').textContent.includes('正在获取')");
   await navigate("customers", "!!document.querySelector('[data-people-id]')");
+  await evaluate("closeAgent(); true");
+  await wait("!document.querySelector('#agent-sidecar').classList.contains('open')", "sidecar closed");
   await evaluate("document.querySelector('[data-people-id]').click(); true");
   await shot("customer-360", "!!document.querySelector('#people-open-growth') && document.querySelector('#people-detail').innerText.length > 100");
   await navigate("growthOps", "!!document.querySelector('[data-growth-tab=feedback]')");
   await evaluate("document.querySelector('[data-growth-tab=feedback]').click(); true");
-  await shot("growth-operations", "!!document.querySelector('[data-growth-panel=feedback]:not([hidden])')");
+  await shot("growth-operations", "!!document.querySelector('[data-growth-panel=feedback]:not([hidden])') && !document.querySelector('#agent-sidecar').classList.contains('open')");
   await navigate("evolution", "!!document.querySelector('#growth-evolution-analyze')");
-  await shot("evolution", "!!document.querySelector('#growth-evolution-list')");
+  await shot("evolution", "!!document.querySelector('#growth-evolution-list') && !document.querySelector('#agent-sidecar').classList.contains('open')");
   writeFileSync(output + "/capture.json", JSON.stringify({
     source_commit: process.env.GITHUB_SHA || "local",
     mode: "api",
