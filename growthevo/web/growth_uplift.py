@@ -46,11 +46,12 @@ class ShadowUpliftEvaluator:
         def inspect(tx: Any) -> dict[str, Any]:
             now = datetime.now(timezone.utc)
             pair = {CONTROL, target_action_id}
-            purchases: dict[str, list[datetime]] = {}
+            purchases: dict[str, list[tuple[datetime, datetime | None]]] = {}
             for event in tx.all("events"):
                 if event["name"] == "purchase" and bool(event.get("synthetic")) == synthetic:
                     purchases.setdefault(event["customer_id"], []).append(
-                        datetime.fromisoformat(event["occurred_at"]))
+                        (datetime.fromisoformat(event["occurred_at"]),
+                         datetime.fromisoformat(event["ingested_at"]) if event.get("ingested_at") else None))
             decisions = sorted(
                 (row for row in tx.all("personalizations")
                  if row.get("placement") == placement and bool(row.get("synthetic")) == synthetic),
@@ -97,8 +98,16 @@ class ShadowUpliftEvaluator:
                 stratum = context["purchase_stratum"]
                 # Decision-level outcome, including unconfirmed exposure, avoids
                 # selecting on display. No assumption that a decision was delivered.
-                reward = float(any(at < event_at <= at + WINDOW
-                                   for event_at in purchases.get(customer, ())))
+                in_window = [ingested for event_at, ingested in purchases.get(customer, ())
+                             if at < event_at <= at + WINDOW]
+                if any(ingested is None for ingested in in_window):
+                    excluded["missing_outcome_ingestion_time"] += 1
+                    continue
+                # Labels use only events known by the end of their window,
+                # preventing late backfill from leaking into a historical fit.
+                if any(ingested > at + WINDOW for ingested in in_window):
+                    excluded["late_outcome_events"] += 1
+                reward = float(any(ingested <= at + WINDOW for ingested in in_window))
                 record = LoggedTreatmentRecord(
                     unit_id=row["decision_id"], group_id=customer,
                     features=_features(stratum),
@@ -119,6 +128,8 @@ class ShadowUpliftEvaluator:
                     "causal_claim": False, "promotion_allowed": False,
                     "minimum_predicted_effect": FLOOR,
                     "note": "Decision-level shadow validation; no online model deployment or causal claim."}
+            if excluded["missing_outcome_ingestion_time"]:
+                return dict(base, status="missing_outcome_provenance")
             if excluded["weak_overlap"]:
                 return dict(base, status="insufficient_overlap")
             if len(rows) < 120:
