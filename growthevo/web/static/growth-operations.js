@@ -66,7 +66,11 @@ function growthEditors(customers,segments,creatives,offers,experiments){
       growthForm('shadow-register','登记影子评估版本','服务端重新计算并冻结报告；版本 ID 重试幂等，不发布模型。',growthIdField('version_id')+growthField('治疗动作',growthSelect('target_action_id',['free_shipping','coupon_10','push_reminder','email_guide'].map(x=>'<option>'+x+'</option>').join('')))+growthField('展示位置',growthInput('placement','required maxlength="100" minlength="2" value="growth_workspace"')),'登记版本')+
       growthForm('shadow-versions','影子评估版本目录','查询已保存报告与审核状态。',growthField('列表偏移',growthInput('offset','type="number" min="0" max="2000" step="20" value="0" required')),'读取版本列表')+
       growthForm('shadow-version','版本详情与审核','读取不可变报告、当前审核版本和历史。',growthIdField('version_id'),'读取版本')+
-      growthForm('shadow-review','记录人工审核','只记录诊断查阅、驳回或撤回，不允许发布。先读取版本确认当前修订号。',growthIdField('version_id')+growthField('当前修订号',growthInput('expected_revision','type="number" min="0" max="2" step="1" required'))+growthField('审核操作',growthSelect('action','<option value="acknowledge">确认诊断已查阅</option><option value="reject">驳回</option><option value="withdraw">撤回版本（不可恢复）</option>'))+growthField('审核理由','<textarea name="reason" required minlength="5" maxlength="1000" rows="3"></textarea>')+'<label><input type="checkbox" name="confirmed" required> 我确认此操作只记录审核，不发布策略</label>','记录审核')+'</div></section>';
+      growthForm('shadow-review','记录人工审核','只记录诊断查阅、驳回或撤回，不允许发布。先读取版本确认当前修订号。',growthIdField('version_id')+growthField('当前修订号',growthInput('expected_revision','type="number" min="0" max="2" step="1" required'))+growthField('审核操作',growthSelect('action','<option value="acknowledge">确认诊断已查阅</option><option value="reject">驳回</option><option value="withdraw">撤回版本（不可恢复）</option>'))+growthField('审核理由','<textarea name="reason" required minlength="5" maxlength="1000" rows="3"></textarea>')+'<label><input type="checkbox" name="confirmed" required> 我确认此操作只记录审核，不发布策略</label>','记录审核')+
+      growthForm('shadow-comparison-create','登记前瞻策略比较','选择两份已查阅且同一动作、位置、来源的不同影子策略；登记后收集30天新决策，再等待7天观察窗。',growthIdField('comparison_id')+growthIdField('champion_version')+growthIdField('challenger_version')+'<label><input name="confirmed" type="checkbox" required> 我确认冻结比较协议，不发布或替换线上策略</label>','登记比较')+
+      growthForm('shadow-comparisons','策略比较目录','查询已登记的前瞻比较及最终状态。',growthField('列表偏移',growthInput('offset','type="number" min="0" max="2000" step="20" value="0" required')),'读取比较列表')+
+      growthForm('shadow-comparison','比较详情','查看双方冻结规则、观察时间及成熟后报告。',growthIdField('comparison_id'),'读取比较')+
+      growthForm('shadow-comparison-finalize','冻结最终比较报告','仅在全部观察窗成熟后执行一次；报告不足也会冻结，不会自动晋级。',growthIdField('comparison_id')+'<label><input name="confirmed" type="checkbox" required> 我确认生成不可变诊断报告</label>','生成最终报告')+'</div></section>';
 }
 function growthPayload(kind,form,creatives){
   const d=new FormData(form), val=k=>String(d.get(k)||'').trim(), num=k=>Number(val(k));
@@ -101,6 +105,14 @@ function growthPayload(kind,form,creatives){
     case 'profile':return ['customers/'+growthKey(val('customer_id'))];
     case 'segment-preview':return ['segments/'+growthKey(val('segment_id'))+'/preview'];
     case 'report':return ['experiments/'+growthKey(val('experiment_id'))+'/report'];
+    case 'shadow-comparison-create':{
+      if(!d.get('confirmed'))throw Error('请确认冻结比较协议');
+      return ['personalization/shadow-comparisons',{comparison_id:val('comparison_id'),champion_version:val('champion_version'),challenger_version:val('challenger_version')}];}
+    case 'shadow-comparisons':return ['personalization/shadow-comparisons?offset='+num('offset')+'&limit=20'];
+    case 'shadow-comparison':return ['personalization/shadow-comparisons/'+growthKey(val('comparison_id'))];
+    case 'shadow-comparison-finalize':{
+      if(!d.get('confirmed'))throw Error('请确认冻结最终报告');
+      return ['personalization/shadow-comparisons/'+growthKey(val('comparison_id'))+'/finalize',{}];}
     case 'shadow-register':return ['personalization/shadow-versions',{version_id:val('version_id'),target_action_id:val('target_action_id'),placement:val('placement')}];
     case 'shadow-versions':return ['personalization/shadow-versions?offset='+num('offset')+'&limit=20'];
     case 'shadow-version':return ['personalization/shadow-versions/'+growthKey(val('version_id'))];
@@ -115,6 +127,20 @@ function growthPayload(kind,form,creatives){
 }
 let growthSelectedTab='customer';
 let growthSelectedCustomer='';
+function growthComparisonMarkup(result){
+  const status=x=>({collecting:'观察中 / 待最终评估',finalized:'报告已冻结'})[x]||x;
+  const labels={no_purchase_90d:'近90天无购买',single_purchase_90d:'近90天单次购买',repeat_purchase_90d:'近90天重复购买'};
+  const n=v=>typeof v==='number'&&Number.isFinite(v)?v.toFixed(2):'—';
+  if(Array.isArray(result.items))return '<p>已登记 '+esc(result.total)+' 个比较</p>'+peopleTable(result.items,[['比较 ID',x=>x.comparison_id],['基准版本',x=>x.plan.champion_version],['候选版本',x=>x.plan.challenger_version],['状态',x=>status(x.status)],['最早评估',x=>peopleDate(x.plan.evaluation_not_before)]]);
+  const p=result.plan,r=result.report,e=r?.estimate;
+  const kv=rows=>'<dl class="people-kv">'+rows.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(peopleText(v))+'</dd>').join('')+'</dl>';
+  return '<h3>'+esc(result.comparison_id)+'</h3><div class="people-actions">'+peopleStatus(status(result.status))+' '+peopleStatus('禁止发布')+'</div>'+
+    kv([['基准版本',p.champion_version],['候选版本',p.challenger_version],['治疗动作',p.target_action_id],['展示位置',p.placement],['数据来源',p.synthetic?'模拟':'业务'],['观察开始',peopleDate(p.enrollment_start)],['入组结束',peopleDate(p.enrollment_end)],['最早评估',peopleDate(p.evaluation_not_before)],['协议摘要',result.plan_digest]])+
+    '<h3>冻结分层规则</h3>'+peopleTable(Object.keys(p.champion_actions).map(s=>({s,a:p.champion_actions[s],b:p.challenger_actions[s]})),[['分层',x=>labels[x.s]||x.s],['基准',x=>x.a],['候选',x=>x.b]])+
+    (r?'<h3>共同观察集诊断</h3>'+kv([['结果',({diagnostic_only:'仅诊断',insufficient_evidence:'证据不足',insufficient_integrity_or_overlap:'完整性或重叠不足'})[r.status]||r.status],['有效观察单位',r.eligible_units],['动作不一致样本',r.disagreement_units],['双方有效样本量',n(r.champion_ess)+' / '+n(r.challenger_ess)],['报告摘要',result.report_digest]])+
+    (e?kv([['基准 IPS',n(e.champion_ips_rate*100)+'%'],['候选 IPS',n(e.challenger_ips_rate*100)+'%'],['候选减基准（百分点）',n(e.difference_pp)],['近似95%区间',e.approximate_95_interval_pp.map(n).join(' ~ ')],['每次分配名义成本差（注册表单位）',n(e.nominal_cost_difference_per_assignment)]]):'<p>没有满足证据门槛的估计。</p>'):'<p>尚未生成最终报告；不提供中途效果排名。</p>')+
+    '<p>基准与候选仅为影子策略角色。成本为动作注册表名义值，不是实际支出、利润或净收益；结果不构成因果证明、自动晋级或上线许可。</p>';
+}
 const shadowReviewLabels={pending_review:'待人工审核',reviewed_diagnostic:'诊断已查阅',rejected:'已驳回',withdrawn:'已撤回'};
 function growthShadowRegistryMarkup(result){
   if(Array.isArray(result.items)){
@@ -168,7 +194,7 @@ function bindGrowthEditors(creatives,offers,refresh){
       const [path,body]=growthPayload(form.dataset.growthForm,form,creatives);
       const result=body===undefined?await api('/api/growth/'+path):await growthPost(path,body);
       if(!form.isConnected||state.route!=='growthOps')return;
-      if(form.dataset.growthForm==='contrast')status.innerHTML=growthContrastMarkup(result);else if(form.dataset.growthForm==='shadow-uplift')status.innerHTML=growthShadowMarkup(result);else if(['shadow-register','shadow-versions','shadow-version','shadow-review'].includes(form.dataset.growthForm))status.innerHTML=growthShadowRegistryMarkup(result);else status.textContent=JSON.stringify(result,null,2);
+      if(form.dataset.growthForm==='contrast')status.innerHTML=growthContrastMarkup(result);else if(form.dataset.growthForm==='shadow-uplift')status.innerHTML=growthShadowMarkup(result);else if(['shadow-register','shadow-versions','shadow-version','shadow-review'].includes(form.dataset.growthForm))status.innerHTML=growthShadowRegistryMarkup(result);else if(form.dataset.growthForm.startsWith('shadow-comparison'))status.innerHTML=growthComparisonMarkup(result);else status.textContent=JSON.stringify(result,null,2);
       if(body!==undefined){toast('后端已确认保存');await refresh('已保存：'+path+' · '+JSON.stringify(result).slice(0,400));}
     }catch(error){if(form.isConnected)status.textContent='操作失败：'+(error?.message||String(error))}
     finally{button.disabled=false}
