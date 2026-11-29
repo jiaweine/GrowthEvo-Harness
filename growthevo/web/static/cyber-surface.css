@@ -487,3 +487,28 @@ body.sidebar-collapsed .brand-name:after{color:#e3fcfa}
 .people-detail :is(button,input,select):focus-visible{outline:2px solid #68e4e0;outline-offset:2px}
 @media(max-width:1350px){.people-workspace{grid-template-columns:minmax(0,1fr)}.people-directory #people-list{max-height:330px}}
 @media(max-width:760px){.people-workspace[data-mobile-view="directory"] .people-detail{display:none}.people-workspace[data-mobile-view="detail"] .people-directory{display:none}.people-mobile-back{display:inline-flex;margin-bottom:14px}.people-insight-grid{grid-template-columns:minmax(0,1fr)}.people-directory #people-list{max-height:none}.people-metrics>div{padding:10px}.people-metrics strong{font-size:23px}.people-insight-card{padding:13px}.people-chart{height:112px}.people-chart-day small{font-size:8px}.people-tabs button{min-height:44px}.people-row{min-height:60px}}
+
+
+/* Customer 360 mobile detail is a dedicated drill-down, not the directory repeated. */
+.people-directory-header .page-head{min-height:0;margin-bottom:15px}
+.people-directory-header .people-topline{margin-bottom:10px}
+.people-directory-header .people-directory-metrics{margin:12px 0 8px}
+.people-directory-header .people-notice{margin:8px 0 13px}
+.people-profile-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px}
+.people-profile-metrics{margin:12px 0 10px}
+.people-detail-demo-note{font-size:11px;color:var(--amber);margin:8px 0}
+@media(max-width:760px){
+ #view[data-people-mobile-view="detail"] .people-directory-header{display:none}
+ .people-detail .people-profile-head{gap:8px}
+ .people-detail .people-profile-actions{width:100%;justify-content:flex-start;gap:6px}
+ .people-detail .people-profile-actions button{min-height:36px;padding:6px 10px;font-size:11px}
+ .people-detail .people-profile-metrics{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:10px 0 4px}
+ .people-detail .people-profile-metrics>div{padding:7px 5px}
+ .people-detail .people-profile-metrics span{font-size:10px;line-height:1.4}
+ .people-detail .people-profile-metrics strong{font-size:20px}
+ .people-detail .people-tabs{margin:9px 0 12px}
+ .people-detail .people-mobile-back{margin-bottom:10px}
+ .people-detail .people-insight-heading h3{font-size:15px}
+ .people-directory-header .page-head{margin-bottom:10px}
+ .people-directory-header .people-topline{margin-bottom:5px}
+}
