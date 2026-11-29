@@ -17,7 +17,7 @@
 @media(max-width:760px){.section-nav{width:100%}.stat-strip{grid-template-columns:repeat(2,1fr)}.opportunity-table{min-width:760px}.surface-card.table-scroll{overflow:auto}.studio-shell{display:block}.studio-rail{margin-bottom:10px;display:flex;overflow:auto}.studio-step{min-width:130px}.form-grid{grid-template-columns:1fr}.experiment-meta{grid-template-columns:repeat(2,1fr)}.decision-console{display:block}.decision-console>*{margin-bottom:10px}.approval-summary{grid-template-columns:1fr 1fr}.approval-name{grid-column:1/-1}.eval-grid{grid-template-columns:repeat(2,1fr)}.data-plane,.connector-grid{grid-template-columns:1fr}.guardrail-grid{grid-template-columns:1fr}.trace-row{grid-template-columns:30px 1fr 50px}.trace-cost{display:none}}
 
 /* Business workflow editors: usable controls independent of fixture card layouts. */
-.growth-editor-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px;margin-top:12px}
+.growth-editor-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));align-items:start;gap:12px;margin-top:12px}
 .growth-editor-grid[hidden]{display:none}
 .growth-editor-grid [data-growth-form]{grid-column:auto;min-width:0;display:flex;flex-direction:column;gap:12px}
 .growth-editor-grid .surface-title p{font-size:12px}
