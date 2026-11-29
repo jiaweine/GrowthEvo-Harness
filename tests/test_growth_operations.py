@@ -925,3 +925,38 @@ def test_identity_postgres_scope_and_concurrent_binding():
         assert service.resolve_identity("app_device", "shared_opaque_123") == active[0]
     finally:
         store.close()
+
+
+def test_audience_insights_suppress_small_groups_and_separate_origins(monkeypatch):
+    from growthevo.web import growth_ops
+    now = datetime(2026, 1, 10, tzinfo=timezone.utc)
+    monkeypatch.setattr(growth_ops, "_now", lambda: now)
+    fake = _FakeStore()
+    service = GrowthOperations(fake, "test")
+    for index in range(20):
+        key = f"insight_customer_{index:02d}"
+        service.create("customers", key, {
+            "customer_id": key, "attributes": {"cohort": "small" if index < 4 else "large"},
+            "consent": index < 10,
+        })
+        if index < 10:
+            service.ingest_event(_event(f"insight_login_{index:02d}", key, "login"))
+        if index < 4:
+            service.ingest_event(_event(f"insight_purchase_{index:02d}", key, "purchase"))
+    fake.seed()
+    service.create("segments", "small_cohort", {
+        "segment_id": "small_cohort", "name": "Small", "equals": {"cohort": "small"},
+    })
+    result = service.audience_insights(None, "observed")
+    assert result["status"] == "ok"
+    assert result["cohort_size_band"] == [20, 29]
+    assert result["metrics"]["authorized"] == [50, 60]
+    assert result["metrics"]["active_7d"] == [50, 60]
+    assert result["metrics"]["purchase_90d"] is None
+    assert result["metrics"]["repeat_purchase_90d"] is None
+    assert "insight_customer" not in str(result)
+    small = service.audience_insights("small_cohort", "observed")
+    assert small["status"] == "insufficient_cohort"
+    assert small["metrics"] is None
+    assert "cohort_size_band" not in small
+    assert service.audience_insights(None, "synthetic")["source"] == "synthetic"
