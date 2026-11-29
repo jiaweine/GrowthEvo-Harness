@@ -1,11 +1,45 @@
 {
-  "source_commit": "5b999360999aca73084c9946b09b568eded6f1da",
+  "source_commit": "ac1d8f93afaf44e3651f16e3aa94f5dcf1ca4b34",
   "mode": "api",
   "data": "isolated PostgreSQL example workspace; no production customer data",
   "viewport": [
     1680,
     1050
   ],
+  "rendered_chinese_fonts": {
+    "agent": [
+      {
+        "familyName": "Noto Sans CJK SC",
+        "postScriptName": "NotoSansCJKsc-Regular",
+        "isCustomFont": false,
+        "glyphCount": 13
+      }
+    ],
+    "customer-360": [
+      {
+        "familyName": "Noto Sans CJK SC",
+        "postScriptName": "NotoSansCJKsc-Regular",
+        "isCustomFont": false,
+        "glyphCount": 13
+      }
+    ],
+    "growth-operations": [
+      {
+        "familyName": "Noto Sans CJK SC",
+        "postScriptName": "NotoSansCJKsc-Regular",
+        "isCustomFont": false,
+        "glyphCount": 13
+      }
+    ],
+    "evolution": [
+      {
+        "familyName": "Noto Sans CJK SC",
+        "postScriptName": "NotoSansCJKsc-Regular",
+        "isCustomFont": false,
+        "glyphCount": 13
+      }
+    ]
+  },
   "pages": [
     "agent",
     "customer-360",
