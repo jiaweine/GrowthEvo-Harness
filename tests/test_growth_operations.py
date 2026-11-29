@@ -1204,6 +1204,9 @@ def test_prospective_shadow_comparison_freezes_rules_and_common_future_data(monk
     assert plan["status"] == "collecting" and plan["report"] is None
     assert service.create("comparison_test", "baseline_version", "candidate_version") == plan
     assert service.list()["total"] == 1
+    assert service.list(status="collecting", origin="observed")["total"] == 1
+    assert service.list(status="finalized")["total"] == 0
+    assert service.list(origin="synthetic", allow_synthetic=True)["total"] == 0
     with pytest.raises(GrowthConflict, match="not matured"):
         service.finalize("comparison_test")
     with pytest.raises(GrowthConflict, match="reused"):
@@ -1234,6 +1237,8 @@ def test_prospective_shadow_comparison_freezes_rules_and_common_future_data(monk
     now += timedelta(days=37)
     result = service.finalize("comparison_test")
     assert result["status"] == "finalized"
+    assert service.list(status="finalized", origin="observed")["items"] == [result]
+    assert service.list(status="collecting")["total"] == 0
     report = result["report"]
     assert report["status"] == "diagnostic_only", report
     assert report["eligible_units"] == 40
