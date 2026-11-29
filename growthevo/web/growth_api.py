@@ -159,6 +159,19 @@ def growth_router(store: GrowthStore | None, *, production: bool,
             target_action_id, synthetic=synthetic,
         )
 
+    @router.get("/personalization/contrast-evidence")
+    def contrast_policy_evidence(
+        request: Request, target_action_id: str,
+        placement: str = Query(default="growth_workspace", min_length=2, max_length=100),
+        stratum: Literal["all", "no_purchase_90d", "single_purchase_90d", "repeat_purchase_90d"] = "all",
+        synthetic: bool = False,
+    ) -> dict[str, Any]:
+        if production and synthetic:
+            raise HTTPException(status_code=403, detail="synthetic evidence unavailable in production")
+        return personalizer(request).contrast_evidence(
+            target_action_id, placement, stratum=stratum, synthetic=synthetic,
+        )
+
     @router.get("/experiments")
     def experiments(request: Request) -> list[dict[str, Any]]:
         return context(request).list("experiments")
