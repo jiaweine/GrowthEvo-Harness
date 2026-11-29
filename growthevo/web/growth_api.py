@@ -221,8 +221,11 @@ def growth_router(store: GrowthStore | None, *, production: bool,
 
     @router.get("/personalization/shadow-comparisons")
     def shadow_comparisons(request: Request, offset: int = Query(default=0, ge=0, le=2000),
-                           limit: int = Query(default=20, ge=1, le=100)) -> dict[str, Any]:
-        return shadow_comparison(request).list(offset=offset, limit=limit, allow_synthetic=not production)
+                           limit: int = Query(default=20, ge=1, le=100),
+                           status: Literal["all", "collecting", "finalized"] = "all",
+                           origin: Literal["all", "observed", "synthetic"] = "all") -> dict[str, Any]:
+        return shadow_comparison(request).list(offset=offset, limit=limit, allow_synthetic=not production,
+                                               status=status, origin=origin)
 
     @router.post("/personalization/shadow-comparisons", status_code=201)
     def create_shadow_comparison(value: ShadowComparisonInput, request: Request) -> dict[str, Any]:
