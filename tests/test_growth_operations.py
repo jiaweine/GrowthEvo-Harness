@@ -614,3 +614,60 @@ def test_offline_ope_fails_on_tampered_exposure_binding():
     }
     with pytest.raises(GrowthConflict, match="evidence disagree"):
         ContextualPersonalizer(fake, "test").offline_evidence("NO_TREATMENT")
+
+
+def test_customer_profile_revision_prevents_lost_consent_update():
+    service = GrowthOperations(_FakeStore(), "test")
+    service.create("customers", "revision_customer", {
+        "customer_id": "revision_customer", "attributes": {"plan": "basic"},
+        "consent": True,
+    })
+    original = service.profile("revision_customer")
+    service.update_customer("revision_customer", {"consent": False})
+    with pytest.raises(GrowthConflict, match="customer changed"):
+        service.update_customer("revision_customer", {
+            "attributes": {"plan": "pro"}, "consent": True,
+            "expected_revision": original["revision"],
+        })
+    current = service.profile("revision_customer")
+    assert current["customer"]["consent"] is False
+    assert current["customer"]["attributes"]["plan"] == "basic"
+    assert current["revision"] != original["revision"]
+    service.update_customer("revision_customer", {
+        "attributes": {"plan": "pro"}, "expected_revision": current["revision"],
+    })
+    assert service.profile("revision_customer")["customer"]["attributes"]["plan"] == "pro"
+
+
+def test_customer_directory_exceeds_legacy_scan_limit():
+    database_url = os.getenv("GROWTHEVO_TEST_DATABASE_URL")
+    if not database_url:
+        pytest.skip("requires PostgreSQL in persistence CI")
+    from growthevo.web.persistence import PostgresStore
+
+    store = PostgresStore(database_url, seed_reference=False)
+    scope = "directory-scale-" + uuid4().hex
+    try:
+        growth = GrowthStore(store)
+
+        def populate(tx):
+            tx.conn.execute(
+                """INSERT INTO growthevo_growth_records
+                   (owner_scope, collection, item_id, payload)
+                   SELECT %s, 'customers', 'bulk_' || lpad(n::text, 5, '0'),
+                          jsonb_build_object('customer_id', 'bulk_' || lpad(n::text, 5, '0'),
+                                             'attributes', jsonb_build_object('cohort', 'bulk'),
+                                             'consent', n %% 2 = 0, 'synthetic', false)
+                   FROM generate_series(1, 2001) AS series(n)""",
+                (scope,),
+            )
+
+        growth.run(scope, populate, write=True)
+        service = GrowthOperations(growth, scope)
+        result = service.customer_directory(query="bulk", offset=2000, limit=12)
+        assert result["matched"] == 2001
+        assert result["counts"]["authorized"] == 1000
+        assert [x["customer_id"] for x in result["items"]] == ["bulk_02001"]
+        assert service.profile("bulk_02001")["behavior_features"]["events_30d"] == 0
+    finally:
+        store.close()
