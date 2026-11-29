@@ -87,10 +87,10 @@ function bindGrowthEditors(creatives,offers,refresh){
   const view=$('#view');
   const showTab=id=>{
     growthSelectedTab=id;
-    $('[data-growth-tab]',view).forEach(b=>{const active=b.dataset.growthTab===id;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active))});
-    $('[data-growth-panel]',view).forEach(p=>{p.hidden=p.dataset.growthPanel!==id;p.style.display=p.hidden?'none':''});
+    $$('[data-growth-tab]',view).forEach(b=>{const active=b.dataset.growthTab===id;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active))});
+    $$('[data-growth-panel]',view).forEach(p=>{p.hidden=p.dataset.growthPanel!==id;p.style.display=p.hidden?'none':''});
   };
-  $('[data-growth-tab]',view).forEach(b=>b.onclick=()=>showTab(b.dataset.growthTab));
+  $$('[data-growth-tab]',view).forEach(b=>b.onclick=()=>showTab(b.dataset.growthTab));
   showTab(growthSelectedTab);
   const steps=$('[data-growth-steps]',view);
   const add=$('[data-growth-add-step]',view);
@@ -100,7 +100,7 @@ function bindGrowthEditors(creatives,offers,refresh){
   };
   add.onclick=()=>{if(steps.children.length<8){steps.insertAdjacentHTML('beforeend',growthStep(creatives.filter(x=>!x.synthetic),offers.filter(x=>!x.synthetic)));syncSteps()}};
   syncSteps();
-  $('[data-growth-form]',view).forEach(form=>form.onsubmit=async event=>{
+  $$('[data-growth-form]',view).forEach(form=>form.onsubmit=async event=>{
     event.preventDefault();
     const button=$('button[type=submit]',form),status=$('[data-growth-result]',form);
     if(button.disabled)return;button.disabled=true;
