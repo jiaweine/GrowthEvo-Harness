@@ -249,6 +249,50 @@ class GrowthOperations:
             return customer
         return self._write(update)
 
+    def audience_insights(self, segment_id: str | None, origin: str) -> dict[str, Any]:
+        """Bounded aggregate-only analysis for the model-facing tool boundary."""
+        if origin not in {"observed", "synthetic"}:
+            raise ValueError("invalid data origin")
+
+        def inspect(tx: Any) -> dict[str, Any]:
+            now = _now()
+            segment = _require(tx, "segments", segment_id) if segment_id else None
+            cohort = []
+            for customer in tx.all("customers"):
+                if bool(customer.get("synthetic")) != (origin == "synthetic"):
+                    continue
+                events = tx.for_customer("events", customer["customer_id"])
+                if segment is None or _matches(tx, customer, segment, now=now, events=events):
+                    cohort.append((customer, events))
+            base = {"feature_version": "observed-v1", "source": origin,
+                    "as_of": _iso(now), "causal_claim": False,
+                    "minimum_cohort": 10, "minimum_subgroup": 5}
+            total = len(cohort)
+            if total < 10:
+                return dict(base, status="insufficient_cohort", metrics=None)
+            counts = {"authorized": 0, "active_7d": 0, "purchase_90d": 0,
+                      "repeat_purchase_90d": 0, "complete_purchase_amount_90d": 0}
+            for customer, events in cohort:
+                snapshot = _feature_snapshot(customer, events, now)
+                value = snapshot["value_features"]
+                counts["authorized"] += bool(customer.get("consent"))
+                counts["active_7d"] += snapshot["behavior_features"]["events_7d"] > 0
+                counts["purchase_90d"] += value["purchase_events_90d"] > 0
+                counts["repeat_purchase_90d"] += value["purchase_events_90d"] >= 2
+                counts["complete_purchase_amount_90d"] += value["amount_status"] == "complete"
+            # Coarse bands and complement suppression reduce small-cell leakage.
+            # Not a formal differential-privacy guarantee across repeated queries.
+            def band(count: int) -> list[int] | None:
+                if min(count, total - count) < 5:
+                    return None
+                low = (count * 10 // total) * 10
+                return [low, min(100, low + 10)]
+            return dict(base, status="ok", cohort_size_band=[total // 10 * 10,
+                        total // 10 * 10 + 9],
+                        metrics={key: band(count) for key, count in counts.items()},
+                        metric_unit="percent_band", suppressed_metric=None)
+        return self._read(inspect)
+
     def feature_snapshot(self, customer_id: str) -> dict[str, Any]:
         def inspect(tx: Any) -> dict[str, Any]:
             customer = _require(tx, "customers", customer_id)
