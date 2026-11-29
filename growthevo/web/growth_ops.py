@@ -32,6 +32,11 @@ def _require(tx: Any, kind: str, key: str) -> dict[str, Any]:
     return value
 
 
+def _customer_revision(customer: dict[str, Any]) -> str:
+    return sha256(json.dumps(customer, sort_keys=True, separators=(",", ":"),
+                             ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
 def _matches(customer: dict[str, Any], segment: dict[str, Any]) -> bool:
     return all(customer["attributes"].get(k) == v for k, v in segment["equals"].items())
 
@@ -88,6 +93,9 @@ class GrowthOperations:
     def update_customer(self, customer_id: str, change: dict[str, Any]) -> dict[str, Any]:
         def update(tx: Any) -> dict[str, Any]:
             customer = _require(tx, "customers", customer_id)
+            expected = change.get("expected_revision")
+            if expected is not None and expected != _customer_revision(customer):
+                raise GrowthConflict("customer changed since it was read; refresh before editing")
             if change.get("attributes") is not None:
                 customer["attributes"].update(change["attributes"])
                 if len(customer["attributes"]) > 32:
@@ -123,6 +131,7 @@ class GrowthOperations:
                 "customer": customer,
                 "events": events,
                 "behavior_features": features,
+                "revision": _customer_revision(customer),
                 "segments": [s["segment_id"] for s in tx.all("segments") if _matches(customer, s)],
                 "experiments": tx.for_customer("assignments", customer_id),
                 "deliveries": tx.for_customer("deliveries", customer_id),
