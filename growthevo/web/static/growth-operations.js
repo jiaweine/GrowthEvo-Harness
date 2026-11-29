@@ -346,33 +346,50 @@ async function peoplePage(message=''){
  const view=$('#view');
  view.innerHTML=head('用户画像','从客户属性、授权到事件、实验、决策与触达，统一查看真实客户数据。')+'<section class="card surface-card people-empty" id="people-loading" role="status">正在读取客户目录…</section>';
  if(useDemo){view.innerHTML=head('用户画像','Customer 360 · 真实数据工作区')+'<section class="card surface-card people-empty"><h2>连接 PostgreSQL 后使用</h2><p>静态演示不生成虚假的客户或行为数据。请在 API 模式访问。</p><button class="secondary" id="people-demo-back">查看数据中心</button></section>';$('#people-demo-back').onclick=()=>go('data');return}
- let customers,segments;
- try{[customers,segments]=await Promise.all([api('/api/growth/customers'),api('/api/growth/segments')])}
+ let directory,segments;
+ try{[directory,segments]=await Promise.all([api('/api/growth/customer-directory?limit=12'),api('/api/growth/segments')])}
  catch(err){if(epoch!==peopleEpoch||state.route!=='customers')return;if(typeof isAuthRequiredError==='function'&&isAuthRequiredError(err)){renderAuthRequired(err);return}$('#people-loading').textContent='无法读取客户数据：'+(err?.message||String(err));const retry=document.createElement('button');retry.textContent='重试';retry.className='secondary';retry.onclick=()=>peoplePage();$('#people-loading').append(retry);return}
  if(epoch!==peopleEpoch||state.route!=='customers')return;
- let page=0;
+ let page=0, searchEpoch=0, searchTimer=null, rows=directory.items, matched=directory.matched;
  view.innerHTML=head('用户画像','Customer 360 / 从客户数据到可追溯的增长行动')+
  '<div class="people-topline"><span class="people-eyebrow">数据中心 / 用户画像</span><div class="people-actions"><button class="secondary" type="button" id="people-refresh">刷新</button><button class="primary" type="button" id="people-create">＋ 新建客户</button></div></div>'+
- '<div class="people-metrics people-directory-metrics">'+[['客户记录',customers.length],['已授权',customers.filter(x=>x.consent).length],['业务客户',customers.filter(x=>!x.synthetic).length],['模拟客户',customers.filter(x=>x.synthetic).length]].map(([k,v])=>'<div><span>'+k+'</span><strong>'+v+'</strong></div>').join('')+'</div>'+
- '<p class="people-notice" role="status" id="people-message">'+esc(message||'当前工作区数据 · 授权不代表实际触达。目录受现有后端扫描上限约束。')+'</p>'+
- '<div class="people-workspace"><section class="card surface-card people-directory"><h2>客户目录</h2><label class="people-search-label">搜索客户<input id="people-search" type="search" placeholder="客户 ID / 属性"></label><div class="people-filters"><label>数据来源<select id="people-origin"><option value="">全部</option><option value="observed">业务</option><option value="synthetic">模拟</option></select></label><label>授权状态<select id="people-consent"><option value="">全部</option><option value="true">已授权</option><option value="false">未授权</option></select></label></div><div id="people-list"></div><div class="people-pagination"><button type="button" class="secondary" id="people-prev">上一页</button><span id="people-count" aria-live="polite"></span><button type="button" class="secondary" id="people-next">下一页</button></div></section>'+
+ '<div class="people-metrics people-directory-metrics">'+[['客户记录',directory.counts.total],['已授权',directory.counts.authorized],['业务客户',directory.counts.observed],['模拟客户',directory.counts.synthetic]].map(([k,v])=>'<div><span>'+k+'</span><strong>'+v+'</strong></div>').join('')+'</div>'+
+ '<p class="people-notice" role="status" id="people-message">'+esc(message||'当前工作区数据 · 授权不代表实际触达。目录由服务端筛选与分页；详情历史仍受有界查询限制。')+'</p>'+
+ '<div class="people-workspace"><section class="card surface-card people-directory"><h2>客户目录</h2><label class="people-search-label">搜索客户<input id="people-search" type="search" maxlength="160" placeholder="客户 ID / 属性"></label><div class="people-filters"><label>数据来源<select id="people-origin"><option value="">全部</option><option value="observed">业务</option><option value="synthetic">模拟</option></select></label><label>授权状态<select id="people-consent"><option value="">全部</option><option value="true">已授权</option><option value="false">未授权</option></select></label></div><div id="people-list"></div><div class="people-pagination"><button type="button" class="secondary" id="people-prev">上一页</button><span id="people-count" aria-live="polite"></span><button type="button" class="secondary" id="people-next">下一页</button></div></section>'+
  '<section class="card surface-card people-detail" id="people-detail" aria-label="客户档案">'+peopleEmpty('选择一位客户以查看完整画像，或创建新客户。')+'</section></div>';
  const detail=$('#people-detail',view),list=$('#people-list',view);
  const valid=()=>epoch===peopleEpoch&&state.route==='customers'&&detail.isConnected;
  const renderList=()=>{
    if(!valid())return;
-   const query=$('#people-search').value.trim().toLowerCase(),origin=$('#people-origin').value,consent=$('#people-consent').value;
-   const rows=customers.filter(x=>(!query||[x.customer_id,JSON.stringify(x.attributes||{})].some(v=>v.toLowerCase().includes(query)))&&(!origin||(origin==='synthetic')===Boolean(x.synthetic))&&(!consent||(consent==='true')===x.consent));
-   const size=12,pages=Math.max(1,Math.ceil(rows.length/size));page=Math.min(page,pages-1);
-   list.innerHTML=rows.length?rows.slice(page*size,(page+1)*size).map(x=>'<button class="people-row '+(x.customer_id===peopleSelected?'selected':'')+'" aria-pressed="'+(x.customer_id===peopleSelected)+'" type="button" data-people-id="'+esc(x.customer_id)+'"><span class="people-avatar" aria-hidden="true">'+esc(x.customer_id.slice(0,2).toUpperCase())+'</span><span class="people-row-copy"><strong>'+esc(x.customer_id)+'</strong><small>'+esc(peopleText(x.attributes?.lifecycle||x.attributes?.plan||'未记录生命周期'))+'</small></span><span class="people-row-tags">'+peopleConsent(x)+peopleSource(x)+'</span></button>').join(''):peopleEmpty('没有匹配客户');
-   $('#people-count').textContent=rows.length?((page*size+1)+'–'+Math.min(rows.length,(page+1)*size)+' / '+rows.length):'0 条';
-   $('#people-prev').disabled=page===0;$('#people-next').disabled=page+1>=pages;
+   list.innerHTML=rows.length?rows.map(x=>'<button class="people-row '+(x.customer_id===peopleSelected?'selected':'')+'" aria-pressed="'+(x.customer_id===peopleSelected)+'" type="button" data-people-id="'+esc(x.customer_id)+'"><span class="people-avatar" aria-hidden="true">'+esc(x.customer_id.slice(0,2).toUpperCase())+'</span><span class="people-row-copy"><strong>'+esc(x.customer_id)+'</strong><small>'+esc(peopleText(x.attributes?.lifecycle||x.attributes?.plan||'未记录生命周期'))+'</small></span><span class="people-row-tags">'+peopleConsent(x)+peopleSource(x)+'</span></button>').join(''):peopleEmpty('没有匹配客户');
+   $('#people-count').textContent=rows.length?((page*12+1)+'–'+(page*12+rows.length)+' / '+matched):'0 条';
+   $('#people-prev').disabled=page===0;$('#people-next').disabled=(page+1)*12>=matched;
    $$('[data-people-id]',list).forEach(b=>b.onclick=()=>select(b.dataset.peopleId));
+ };
+ const loadDirectory=async()=>{
+   if(!valid())return;
+   const request=++searchEpoch;
+   const query=new URLSearchParams({q:$('#people-search').value.trim(),origin:$('#people-origin').value||'all',offset:String(page*12),limit:'12'});
+   const consent=$('#people-consent').value;if(consent)query.set('consent',consent);
+   list.innerHTML='<p class="people-empty" role="status">正在查询客户…</p>';
+   $('#people-prev').disabled=true;$('#people-next').disabled=true;
+   try{
+     const result=await api('/api/growth/customer-directory?'+query.toString());
+     if(!valid()||request!==searchEpoch)return;
+     if(page>0&&!result.items.length){page=Math.max(0,Math.ceil(result.matched/12)-1);await loadDirectory();return}
+     rows=result.items;matched=result.matched;renderList();
+   }catch(err){
+     if(!valid()||request!==searchEpoch)return;
+     if(typeof isAuthRequiredError==='function'&&isAuthRequiredError(err)){renderAuthRequired(err);return}
+     list.innerHTML=peopleEmpty('客户查询失败：'+(err?.message||String(err)));
+     const retry=document.createElement('button');retry.type='button';retry.className='secondary';retry.textContent='重试';retry.onclick=loadDirectory;list.append(retry);
+     $('#people-count').textContent='查询失败';
+   }
  };
  const select=async(id)=>{
    if(!valid())return;
    peopleSelected=id;peopleTab='overview';const request=++peopleDetailEpoch;
-   renderList();detail.innerHTML='<p role="status">正在读取客户档案…</p>';
+   if(!$('#people-prev').disabled||rows.some(x=>x.customer_id===id))renderList();detail.innerHTML='<p role="status">正在读取客户档案…</p>';
    try{
      const profile=await api('/api/growth/customers/'+growthKey(id));
      if(!valid()||request!==peopleDetailEpoch)return;
@@ -380,9 +397,14 @@ async function peoplePage(message=''){
      draw();
    }catch(err){if(valid()&&request===peopleDetailEpoch){if(typeof isAuthRequiredError==='function'&&isAuthRequiredError(err)){renderAuthRequired(err);return}detail.innerHTML=peopleEmpty('读取画像失败：'+(err?.message||String(err)));const retry=document.createElement('button');retry.className='secondary';retry.textContent='重试';retry.onclick=()=>select(id);detail.append(retry)}}
  };
- ['people-search','people-origin','people-consent'].forEach(id=>{const input=$('#'+id);input.addEventListener(id==='people-search'?'input':'change',()=>{page=0;renderList()})});
- $('#people-prev').onclick=()=>{page--;renderList()};$('#people-next').onclick=()=>{page++;renderList()};
+ ['people-search','people-origin','people-consent'].forEach(id=>{const input=$('#'+id);input.addEventListener(id==='people-search'?'input':'change',()=>{
+   page=0;searchEpoch++;clearTimeout(searchTimer);
+   $('#people-prev').disabled=true;$('#people-next').disabled=true;
+   list.innerHTML='<p class="people-empty" role="status">正在查询客户…</p>';
+   searchTimer=setTimeout(loadDirectory,id==='people-search'?250:0);
+ })});
+ $('#people-prev').onclick=()=>{if(page>0){page--;void loadDirectory()}};$('#people-next').onclick=()=>{if((page+1)*12<matched){page++;void loadDirectory()}};
  $('#people-refresh').onclick=()=>peoplePage();
  $('#people-create').onclick=()=>{peopleDetailEpoch++;peopleSelected='';renderList();detail.innerHTML=peopleEditor(null);peopleBindEditor(detail,null,async id=>{peopleSelected=id;await peoplePage('客户已创建')},()=>{detail.innerHTML=peopleEmpty('选择客户查看档案')})};
- renderList();if(peopleSelected&&customers.some(x=>x.customer_id===peopleSelected))await select(peopleSelected);
+ renderList();if(peopleSelected)await select(peopleSelected);
 }
