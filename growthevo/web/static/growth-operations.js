@@ -332,7 +332,7 @@ function peopleBindEditor(root,customer,onSaved,onCancel,revision=null){
 }
 function peopleActivity(profile){
  const rows=[
- ...profile.events.map(x=>({at:x.occurred_at,kind:'业务事件',title:x.name,detail:x.event_id,source:x.synthetic})),
+ ...profile.events.map(x=>({at:x.occurred_at,kind:x.identity_binding_id?'身份关联事件':'业务事件',title:x.name,detail:x.event_id+(x.identity_binding_id?' · 绑定 '+x.identity_binding_id.slice(0,12)+'…':''),source:x.synthetic})),
  ...profile.deliveries.map(x=>({at:x.updated_at||x.created_at||x.occurred_at,kind:'渠道记录',title:x.channel+' · '+x.status,detail:x.delivery_id,source:x.synthetic})),
  ...(profile.decisions||[]).map(x=>({at:x.created_at,kind:'个体化决策',title:x.action_id,detail:x.request_id,source:x.synthetic})),
  ...(profile.personalization_exposures||[]).map(x=>({at:x.occurred_at,kind:'个体化曝光',title:x.action_id,detail:x.request_id,source:x.synthetic})),
@@ -364,7 +364,7 @@ function peopleDetailMarkup(profile,segments){
  const c=profile.customer,activity=peopleActivity(profile),attrs=Object.entries(c.attributes||{}),segmentNames=profile.segments.map(id=>{const segment=segments.find(s=>s.segment_id===id);return {id,name:segment?.name||id,rule:segment?growthSegmentRule(segment):'—'}});
  const tabs=[['overview','概览'],['attributes','属性与授权'],['activity','活动时间线'],['segments','人群'],['experiments','实验'],['decisions','智能决策'],['delivery','旅程与触达']];
  const panels={
- overview:'<div class="people-detail-grid"><section><h3>客户属性</h3>'+ (attrs.length?'<dl class="people-kv">'+attrs.slice(0,8).map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(peopleText(v))+'</dd>').join('')+'</dl>':peopleEmpty('暂无客户属性'))+'</section><section><h3>人群归属</h3>'+(segmentNames.length?segmentNames.map(s=>peopleStatus(s.name)).join(' '):peopleEmpty('未匹配任何人群'))+'<h3>数据来源与授权</h3><p>'+peopleSource(c)+' '+peopleConsent(c)+'</p><p>创建：'+esc(peopleDate(c.created_at))+'</p><p>更新：'+esc(peopleDate(c.updated_at))+'</p></section>'+peopleFeatureMarkup(profile.behavior_features,profile.behavior_tags||[])+peopleValueMarkup(profile.value_features)+'</div><h3>最近活动</h3>'+peopleTimeline(activity.slice(0,6)),
+ overview:'<div class="people-detail-grid"><section><h3>客户属性</h3>'+ (attrs.length?'<dl class="people-kv">'+attrs.slice(0,8).map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(peopleText(v))+'</dd>').join('')+'</dl>':peopleEmpty('暂无客户属性'))+'</section><section><h3>人群归属</h3>'+(segmentNames.length?segmentNames.map(s=>peopleStatus(s.name)).join(' '):peopleEmpty('未匹配任何人群'))+'<h3>数据来源与授权</h3><p>'+peopleSource(c)+' '+peopleConsent(c)+'</p><p>创建：'+esc(peopleDate(c.created_at))+'</p><p>更新：'+esc(peopleDate(c.updated_at))+'</p></section>'+peopleFeatureMarkup(profile.behavior_features,profile.behavior_tags||[])+peopleValueMarkup(profile.value_features)+'</div><p class="people-notice">特征定义版本：'+esc(profile.feature_version||'—')+' · 计算时间：'+esc(peopleDate(profile.as_of))+'</p><h3>最近活动</h3>'+peopleTimeline(activity.slice(0,6)),
  attributes:'<h3>当前属性与授权</h3><p>属性为当前快照，不是历史变更日志。营销授权为全局布尔状态，并非各渠道订阅偏好。</p>'+peopleTable(attrs.map(([key,value])=>({key,value})),[['属性',x=>x.key],['值',x=>x.value],['类型',x=>typeof x.value]])+'<p>'+peopleConsent(c)+'</p>'+peopleIdentityMarkup(profile),
  activity:peopleTimeline(activity),
  segments:peopleTable(segmentNames,[['人群名称',x=>x.name],['人群 ID',x=>x.id],['当前匹配规则',x=>x.rule]])+'<p>按当前属性、行为时间窗与价值规则计算，并非历史入群记录；匹配不等于授权。</p>',
