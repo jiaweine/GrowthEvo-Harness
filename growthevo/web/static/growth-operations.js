@@ -95,7 +95,7 @@ function bindGrowthEditors(creatives,offers,refresh){
   const steps=$('[data-growth-steps]',view);
   const add=$('[data-growth-add-step]',view);
   const syncSteps=()=>{
-    const rows=$('[data-growth-step]',steps);add.disabled=rows.length>=8;
+    const rows=$$('[data-growth-step]',steps);add.disabled=rows.length>=8;
     rows.forEach(row=>{const remove=$('[data-growth-remove-step]',row);remove.disabled=rows.length===1;remove.onclick=()=>{row.remove();syncSteps()}});
   };
   add.onclick=()=>{if(steps.children.length<8){steps.insertAdjacentHTML('beforeend',growthStep(creatives.filter(x=>!x.synthetic),offers.filter(x=>!x.synthetic)));syncSteps()}};
