@@ -155,6 +155,10 @@
     assert(verified.value_features.recorded_amounts_90d.some(r=>r.currency==='USD'&&Number(r.amount)===35),'persisted RFM amount mismatch');
     document.querySelector('#people-open-growth').click();
     await wait(()=>document.querySelector('#growth-customer')?.value===customer&&document.querySelector('[data-growth-tab="feedback"]')?.getAttribute('aria-pressed')==='true','profile customer was not preselected in operations');
+    const contrast=fill('contrast',{target_action_id:'free_shipping',placement:'browser_'+suffix,stratum:'all'});
+    contrast.requestSubmit();
+    await wait(()=>contrast.querySelector('[data-growth-result]').textContent.includes('成熟证据不足'),'contrast diagnostic did not render');
+    assert(contrast.querySelector('[data-growth-result]').textContent.includes('当前没有满足证据门槛的估计'),'insufficient evidence rendered a false estimate');
     finish('GROWTH_BROWSER_SMOKE_PASS');
   })().catch(error=>finish('GROWTH_BROWSER_SMOKE_FAIL: '+error.message)),0));
 })();
