@@ -671,3 +671,80 @@ def test_customer_directory_exceeds_legacy_scan_limit():
         assert service.profile("bulk_02001")["behavior_features"]["events_30d"] == 0
     finally:
         store.close()
+
+
+def test_behavior_segments_share_profile_preview_and_execution_gates(monkeypatch):
+    from datetime import timedelta
+    from growthevo.web import growth_ops
+    from growthevo.web.growth_schemas import SegmentInput
+    from pydantic import ValidationError
+
+    now = datetime(2026, 1, 10, tzinfo=timezone.utc)
+    monkeypatch.setattr(growth_ops, "_now", lambda: now)
+    service = GrowthOperations(_FakeStore(), "test")
+    customer = "behavior_customer"
+    service.create("customers", customer, {
+        "customer_id": customer, "attributes": {"plan": "pro"}, "consent": True,
+    })
+    service.create("customers", "behavior_other", {
+        "customer_id": "behavior_other", "attributes": {"plan": "basic"}, "consent": True,
+    })
+    rule = SegmentInput(segment_id="recent_purchase", name="Recent purchase",
+                        equals={"plan": "pro"}, behavior={
+                            "event_name": "purchase", "window_days": 7,
+                            "operator": "at_least", "count": 1,
+                        })
+    service.create("segments", rule.segment_id, rule.model_dump(mode="json"))
+    zero = SegmentInput(segment_id="no_purchase", name="No purchase", behavior={
+        "event_name": "purchase", "window_days": 7, "operator": "at_most", "count": 0,
+    })
+    service.create("segments", zero.segment_id, zero.model_dump(mode="json"))
+    with pytest.raises(ValidationError):
+        SegmentInput(segment_id="empty_rule", name="Empty rule")
+    with pytest.raises(ValidationError):
+        SegmentInput(segment_id="invalid_rule", name="Invalid rule", behavior={
+            "event_name": "purchase", "window_days": 91, "operator": "at_least", "count": 1,
+        })
+    initial = service.profile(customer)
+    assert initial["behavior_tags"] == ["no_recorded_activity"]
+    assert "no_purchase" in initial["segments"]
+    assert service.segment_preview("recent_purchase")["size"] == 0
+
+    service.create("creatives", "behavior_creative", {
+        "creative_id": "behavior_creative", "channel": "email",
+        "title": "Welcome", "body": "Hello",
+    })
+    service.create_journey({
+        "journey_id": "behavior_journey", "name": "Recent purchase",
+        "trigger_event": "purchase", "segment_id": "recent_purchase",
+        "steps": [{"channel": "email", "creative_id": "behavior_creative",
+                   "offer_id": None, "delay_seconds": 0}],
+    })
+    service.activate_journey("behavior_journey")
+    # Historical ingestion updates the snapshot, but does not enroll a journey.
+    assert service.ingest_event({
+        **_event("old_purchase", customer, "purchase"),
+        "occurred_at": (now - timedelta(days=8)).isoformat(),
+    })["new_enrollments"] == 0
+    assert service.segment_preview("recent_purchase")["size"] == 0
+    assert service.ingest_event({
+        **_event("future_purchase", customer, "purchase"),
+        "occurred_at": (now + timedelta(days=90)).isoformat(),
+    })["new_enrollments"] == 0
+    assert service.segment_preview("recent_purchase")["size"] == 0
+    assert service.ingest_event(_event("fresh_purchase", customer, "purchase"))[
+        "new_enrollments"
+    ] == 1
+    assert service.segment_preview("recent_purchase")["customer_ids"] == [customer]
+    profile = service.profile(customer)
+    assert "recent_purchase" in profile["segments"]
+    assert "no_purchase" not in profile["segments"]
+    assert set(profile["behavior_tags"]) == {"active_7d", "purchased_30d"}
+    # A rule can expire between enrollment and dispatch. Recheck, do not send.
+    now += timedelta(days=8)
+    assert service.segment_preview("recent_purchase")["size"] == 0
+    assert "recent_purchase" not in service.profile(customer)["segments"]
+    assert service.process_due()["processed"][0]["status"] == "suppressed"
+    assert service.list("deliveries") == []
+    now += timedelta(days=24)
+    assert "inactive_30d" in service.profile(customer)["behavior_tags"]
