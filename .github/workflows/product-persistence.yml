@@ -76,7 +76,44 @@ jobs:
           chrome="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
           node --check "$static/growth-operations.js"
           node --check scripts/browser_growth_operations_smoke.js
-          "$chrome" --headless=new --no-sandbox --disable-dev-shm-usage --virtual-time-budget=60000 --dump-dom 'http://127.0.0.1:8765/?growth-smoke=1#growthOps' >/tmp/growth-browser.html
+          "$chrome" --headless=new --no-sandbox --disable-dev-shm-usage --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222 --user-data-dir="$(mktemp -d)" 'http://127.0.0.1:8765/?growth-smoke=1#growthOps' >/tmp/growth-browser.log 2>&1 &
+          browser_pid=$!
+          node --experimental-websocket --input-type=module <<'JS' > /tmp/growth-browser.html
+          const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+          const deadline=Date.now()+120000;
+          let target;
+          while(Date.now()<deadline){
+            try{
+              target=(await (await fetch('http://127.0.0.1:9222/json/list')).json()).find(t=>t.type==='page'&&t.url.includes('growth-smoke'));
+              if(target)break;
+            }catch{}
+            await sleep(250);
+          }
+          if(!target)throw Error('Chrome CDP target unavailable');
+          const ws=new WebSocket(target.webSocketDebuggerUrl);
+          await new Promise((resolve,reject)=>{ws.addEventListener('open',resolve,{once:true});ws.addEventListener('error',reject,{once:true});});
+          let id=0;
+          const call=(method,params)=>new Promise((resolve,reject)=>{
+            const req=++id;
+            const onMessage=e=>{const m=JSON.parse(e.data);if(m.id===req){ws.removeEventListener('message',onMessage);m.error?reject(Error(m.error.message)):resolve(m.result);}};
+            ws.addEventListener('message',onMessage);
+            ws.send(JSON.stringify({id:req,method,params}));
+          });
+          try{
+            while(Date.now()<deadline){
+              const result=await call('Runtime.evaluate',{expression:"document.querySelector('#growth-smoke-result')?.textContent || ''",returnByValue:true});
+              if(result.result.value){
+                const dom=await call('Runtime.evaluate',{expression:'document.documentElement.outerHTML',returnByValue:true});
+                console.log(dom.result.value);
+                break;
+              }
+              await sleep(250);
+            }
+            const final=await call('Runtime.evaluate',{expression:"document.querySelector('#growth-smoke-result')?.textContent || ''",returnByValue:true});
+            if(!final.result.value)throw Error('Browser smoke did not finish within real-time deadline');
+          }finally{ws.close();}
+          JS
+          kill "$browser_pid" 2>/dev/null || true
           if ! grep -q 'id="growth-smoke-result">GROWTH_BROWSER_SMOKE_PASS' /tmp/growth-browser.html; then
             grep -o 'GROWTH_BROWSER_SMOKE_FAIL[^<]*' /tmp/growth-browser.html || true
             cat /tmp/growth-browser-api.log
