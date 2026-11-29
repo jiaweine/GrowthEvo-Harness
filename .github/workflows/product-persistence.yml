@@ -46,6 +46,42 @@ jobs:
         env:
           GROWTHEVO_TEST_DATABASE_URL: postgresql://growthevo:growthevo-ci@127.0.0.1:55432/growthevo_ci
         run: pytest tests/test_product_postgres_persistence.py tests/test_agent_execution_journal.py tests/test_durable_evolution.py tests/test_agent_scoped_api.py tests/test_growth_operations.py tests/test_growth_api.py
+      - name: Browser growth operations against real PostgreSQL
+        env:
+          GROWTHEVO_MODE: api
+          GROWTHEVO_DATABASE_URL: postgresql://growthevo:growthevo-ci@127.0.0.1:55432/growthevo_ci
+        run: |
+          set -euo pipefail
+          static=growthevo/web/static
+          cp "$static/index.html" /tmp/growth-original-index.html
+          cp scripts/browser_growth_operations_smoke.js "$static/growth-smoke.js"
+          python - <<'PY'
+          from pathlib import Path
+          path = Path("growthevo/web/static/index.html")
+          path.write_text(path.read_text().replace("</body>", '<script src="./assets/growth-smoke.js" defer></script></body>'))
+          PY
+          growthevo-web --host 127.0.0.1 --port 8765 >/tmp/growth-browser-api.log 2>&1 &
+          api_pid=$!
+          cleanup() {
+            kill "$api_pid" 2>/dev/null || true
+            cp /tmp/growth-original-index.html "$static/index.html"
+            rm -f "$static/growth-smoke.js"
+          }
+          trap cleanup EXIT
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8765/api/ready >/dev/null; then break; fi
+            sleep 0.5
+          done
+          curl -fsS http://127.0.0.1:8765/api/ready
+          chrome="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          node --check "$static/growth-operations.js"
+          node --check scripts/browser_growth_operations_smoke.js
+          "$chrome" --headless=new --no-sandbox --disable-dev-shm-usage --virtual-time-budget=60000 --dump-dom 'http://127.0.0.1:8765/?growth-smoke=1#growthOps' >/tmp/growth-browser.html
+          if ! grep -q 'id="growth-smoke-result">GROWTH_BROWSER_SMOKE_PASS' /tmp/growth-browser.html; then
+            grep -o 'GROWTH_BROWSER_SMOKE_FAIL[^<]*' /tmp/growth-browser.html || true
+            cat /tmp/growth-browser-api.log
+            exit 1
+          fi
       - name: Build production container
         run: docker build -t growthevo-api:persistence-ci .
       - name: Stress durable API, verify restart recovery, replicas, and production gate
