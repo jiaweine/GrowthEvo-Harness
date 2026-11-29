@@ -196,3 +196,13 @@ class ShadowComparisonInput(RequestModel):
     comparison_id: str = Field(pattern=KEY_PATTERN)
     champion_version: str = Field(pattern=KEY_PATTERN)
     challenger_version: str = Field(pattern=KEY_PATTERN)
+
+
+class GrowthEvolutionAnalyzeInput(RequestModel):
+    comparison_id: str = Field(pattern=KEY_PATTERN)
+
+
+class GrowthEvolutionReviewInput(RequestModel):
+    action: Literal["accept_for_investigation", "dismiss"]
+    reason: str = Field(min_length=5, max_length=1000)
+    expected_revision: int = Field(ge=0, le=1, strict=True)
