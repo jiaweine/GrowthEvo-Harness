@@ -1,0 +1,15 @@
+{
+  "source_commit": "5b999360999aca73084c9946b09b568eded6f1da",
+  "mode": "api",
+  "data": "isolated PostgreSQL example workspace; no production customer data",
+  "viewport": [
+    1680,
+    1050
+  ],
+  "pages": [
+    "agent",
+    "customer-360",
+    "growth-operations",
+    "evolution"
+  ]
+}
