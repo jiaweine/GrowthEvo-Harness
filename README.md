@@ -17,6 +17,25 @@
 </p>
 <p align="center"><sub>GrowthEvo 产品工作模型 · 采用改进之前须独立验证与人工治理</sub></p>
 
+<!-- current-product-gallery:start -->
+
+## 真实产品界面
+
+<p align="center"><img src="docs/assets/product/current/agent.png" alt="当前版本 Agent OS 智能体工作台" width="100%" /></p>
+<p align="center"><sub>Agent OS · 自然语言任务、工具能力与工作上下文</sub></p>
+
+<table>
+<tr><td width="50%"><img src="docs/assets/product/current/customer-360.png" alt="当前版本 Customer 360 客户画像" width="100%" /><b>Customer 360 · 客户目录与完整档案</b></td>
+<td width="50%"><img src="docs/assets/product/current/growth-operations.png" alt="当前版本增长运营与证据工作台" width="100%" /><b>Growth Operations · 业务事件与策略证据</b></td></tr>
+</table>
+
+<p align="center"><img src="docs/assets/product/current/evolution.png" alt="当前版本自进化中心" width="100%" /></p>
+<p align="center"><sub>Evolution Center · 智能体与增长策略改进</sub></p>
+
+<sub>当前代码实际启动 API + PostgreSQL 后由 Chromium 截取；数据为隔离的测试样例，不含真实客户隐私，不代表生产收益。[截图来源与版本](docs/assets/product/current/capture.json)</sub>
+
+<!-- current-product-gallery:end -->
+
 ## 产品理念
 
 增长的本质不是增加触达，而是创造原本不会发生的价值。
