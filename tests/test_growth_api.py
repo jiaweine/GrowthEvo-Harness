@@ -199,3 +199,31 @@ def test_synthetic_offline_evidence_is_forbidden_in_production():
     )
     assert response.status_code == 403
     assert client.get("/api/growth/overview").status_code == 503
+
+
+def test_explicit_demo_customer_preview_uses_shared_contract_and_is_read_only(monkeypatch):
+    monkeypatch.setenv("GROWTHEVO_MODE", "demo")
+    monkeypatch.delenv("GROWTHEVO_DATABASE_URL", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    with TestClient(create_app()) as client:
+        directory = client.get("/api/growth/customer-directory").json()
+        assert directory["read_only"] is True
+        assert directory["counts"]["observed"] == 0
+        assert directory["counts"]["synthetic"] == 12
+        assert client.get("/api/growth/customer-directory?origin=observed").json()["matched"] == 0
+        assert client.get("/api/growth/customer-directory?q=演示客户%2001").json()["matched"] == 1
+        profile = client.get("/api/growth/customers/demo_customer_01").json()
+        assert profile["customer"]["synthetic"] is True
+        assert len(profile["activity_series"]) == 14
+        assert sum(row["events"] for row in profile["activity_series"]) > 2
+        assert all(row["purchases"] <= row["events"] for row in profile["activity_series"])
+        assert profile["value_features"]["recorded_amounts_90d"] == [{"currency": "USD", "amount": "100"}]
+        snapshot = client.get("/api/growth/demo-snapshot").json()
+        assert snapshot["read_only"] is True
+        assert len(snapshot["profiles"]) == directory["matched"]
+        assert client.post("/api/growth/customers/demo_customer_01/update", json={"consent": False}).status_code == 503
+        assert client.get("/api/growth/customers/demo_customer_01").json()["customer"]["consent"] is True
+    monkeypatch.setenv("GROWTHEVO_MODE", "api")
+    with TestClient(create_app()) as client:
+        assert client.get("/api/growth/demo-snapshot").status_code == 404
+        assert client.get("/api/growth/customer-directory").status_code == 503
