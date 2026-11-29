@@ -421,6 +421,10 @@ def test_contextual_personalization_uses_stable_logged_propensities():
     decision = personalizer.decide(payload)
     assert decision["causal_claim"] is False
     assert decision["exposure_confirmed"] is False
+    assert decision["feature_context"]["version"] == "observed-v1"
+    assert decision["feature_context"]["as_of"] == decision["created_at"]
+    assert decision["constraint_snapshot"]["budget_remaining"] == 100.0
+    assert set(decision["eligible_action_ids"]) == set(decision["action_distribution"])
     assert decision["action_distribution"]["NO_TREATMENT"] == CONTROL_FLOOR
     assert abs(sum(decision["action_distribution"].values()) - 1) < 1e-12
     assert decision["propensity"] == decision["action_distribution"][decision["action_id"]]
