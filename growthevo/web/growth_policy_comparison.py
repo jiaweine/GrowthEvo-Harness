@@ -98,10 +98,18 @@ class ShadowPolicyComparison:
         return self.store.run(self.scope, lambda tx: self._read(tx, comparison_id, allow_synthetic))
 
     def list(self, *, offset: int = 0, limit: int = 20,
-             allow_synthetic: bool = False) -> dict[str, Any]:
+             allow_synthetic: bool = False, status: str = "all",
+             origin: str = "all") -> dict[str, Any]:
+        if status not in {"all", "collecting", "finalized"} or origin not in {"all", "observed", "synthetic"}:
+            raise ValueError("invalid comparison filter")
+        if offset < 0 or not 1 <= limit <= 100:
+            raise ValueError("invalid comparison page")
+
         def read(tx: Any) -> dict[str, Any]:
             records = sorted((r for r in tx.all("shadow_comparisons")
-                              if allow_synthetic or not r["plan"]["synthetic"]),
+                              if (allow_synthetic or not r["plan"]["synthetic"])
+                              and (status == "all" or r["status"] == status)
+                              and (origin == "all" or r["plan"]["synthetic"] == (origin == "synthetic"))),
                              key=lambda r: (r["plan"]["enrollment_start"], r["comparison_id"]), reverse=True)
             return {"total": len(records), "offset": offset, "limit": limit,
                     "items": [self._read(tx, r["comparison_id"], allow_synthetic)
