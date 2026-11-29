@@ -1165,3 +1165,86 @@ def test_shadow_registry_archives_server_report_and_enforces_review_lifecycle(mo
     fake.records[("shadow_policy_versions", "version_success")]["report"]["estimate"]["difference_pp"] = 500
     with pytest.raises(GrowthConflict, match="digest mismatch"):
         registry.detail("version_success")
+
+
+def test_prospective_shadow_comparison_freezes_rules_and_common_future_data(monkeypatch):
+    from datetime import timedelta
+    from growthevo.web import growth_policy_comparison as comparison_module
+    from growthevo.web.growth_policy_comparison import ShadowPolicyComparison
+    from growthevo.web.growth_policy_registry import ShadowPolicyRegistry
+    from growthevo.web.growth_uplift import ShadowUpliftEvaluator
+
+    fake = _FakeStore()
+    now = datetime(2026, 2, 1, tzinfo=timezone.utc)
+    monkeypatch.setattr(comparison_module, "_now", lambda: now)
+    choices = ["NO_TREATMENT"] * 3
+
+    def evaluated(self, target_action_id, placement, *, synthetic=False, transaction=None):
+        return {
+            "status": "shadow_diagnostic_only", "source": "synthetic" if synthetic else "observed",
+            "target_action_id": target_action_id, "placement": placement,
+            "model_version": "binary-dr-shadow-v1", "feature_version": "observed-v1",
+            "strata": [{"stratum": s, "shadow_action_id": a}
+                       for s, a in zip(("no_purchase_90d", "single_purchase_90d", "repeat_purchase_90d"),
+                                       choices, strict=True)],
+            "estimate": {"difference_pp": 5}, "causal_claim": False, "promotion_allowed": False,
+        }
+
+    monkeypatch.setattr(ShadowUpliftEvaluator, "evaluate", evaluated)
+    registry = ShadowPolicyRegistry(fake, "test")
+    registry.register("baseline_version", "free_shipping", "checkout")
+    registry.review("baseline_version", "acknowledge", "Reviewed baseline", 0)
+    choices[0] = "free_shipping"
+    registry.register("candidate_version", "free_shipping", "checkout")
+    service = ShadowPolicyComparison(fake, "test")
+    with pytest.raises(GrowthConflict, match="reviewed diagnostics"):
+        service.create("comparison_test", "baseline_version", "candidate_version")
+    registry.review("candidate_version", "acknowledge", "Reviewed candidate", 0)
+    plan = service.create("comparison_test", "baseline_version", "candidate_version")
+    assert plan["status"] == "collecting" and plan["report"] is None
+    assert service.create("comparison_test", "baseline_version", "candidate_version") == plan
+    assert service.list()["total"] == 1
+    with pytest.raises(GrowthConflict, match="not matured"):
+        service.finalize("comparison_test")
+    with pytest.raises(GrowthConflict, match="reused"):
+        service.create("comparison_test", "candidate_version", "baseline_version")
+    start = now
+    for i in range(40):
+        key = f"forward_{i:02d}"
+        action = "free_shipping" if i < 20 else "NO_TREATMENT"
+        at = start + timedelta(days=1)
+        fake.records[("personalizations", key)] = {
+            "request_id": key, "decision_id": key, "customer_id": key,
+            "placement": "checkout", "synthetic": False, "created_at": at.isoformat(),
+            "action_id": action, "propensity": .5,
+            "action_distribution": {"free_shipping": .5, "NO_TREATMENT": .5},
+            "feature_context": {"version": "observed-v1", "as_of": at.isoformat(),
+                                "purchase_stratum": "no_purchase_90d"},
+        }
+        if i < 12 or 20 <= i < 24:
+            timestamp = (at + timedelta(days=1)).isoformat()
+            fake.records[("events", key)] = {"event_id": key, "customer_id": key, "name": "purchase",
+                                           "occurred_at": timestamp, "ingested_at": timestamp, "synthetic": False}
+    prior = dict(fake.records[("personalizations", "forward_00")],
+                 customer_id="prior_customer", request_id="prior_before", decision_id="prior_before",
+                 created_at=(start - timedelta(days=1)).isoformat())
+    fake.records[("personalizations", "prior_before")] = prior
+    fake.records[("personalizations", "prior_after")] = dict(prior, request_id="prior_after",
+        decision_id="prior_after", created_at=(start + timedelta(days=2)).isoformat())
+    now += timedelta(days=37)
+    result = service.finalize("comparison_test")
+    assert result["status"] == "finalized"
+    report = result["report"]
+    assert report["status"] == "diagnostic_only", report
+    assert report["eligible_units"] == 40
+    assert report["excluded"]["prior_customer"] == 1
+    assert report["estimate"]["difference_pp"] == pytest.approx(40)
+    assert report["estimate"]["nominal_cost_difference_per_assignment"] > 0
+    assert result["promotion_allowed"] is False and result["serving_enabled"] is False
+    assert "forward_00" not in str(result)
+    assert service.finalize("comparison_test") == result
+    assert service.detail("comparison_test") == result
+    assert result["plan_digest"] == plan["plan_digest"]
+    fake.records[("shadow_comparisons", "comparison_test")]["report"]["eligible_units"] = 999
+    with pytest.raises(GrowthConflict, match="report digest"):
+        service.detail("comparison_test")
