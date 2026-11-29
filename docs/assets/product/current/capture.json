@@ -1,5 +1,5 @@
 {
-  "source_commit": "5b999360999aca73084c9946b09b568eded6f1da",
+  "source_commit": "ca2beba952d04b21dc51c52d444320dba37aeb44",
   "mode": "api",
   "data": "isolated PostgreSQL example workspace; no production customer data",
   "viewport": [
