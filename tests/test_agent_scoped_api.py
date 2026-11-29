@@ -163,3 +163,31 @@ def test_agent_audience_tools_use_authenticated_scope_and_redacted_feedback(auth
                 assert feedback["metrics"]["authorized"] == [50, 60]
             else:
                 assert feedback["metrics"] is None
+
+
+def test_shadow_registry_scope_and_review_conflict(authenticated_factory, monkeypatch):
+    from uuid import uuid4
+
+    url = os.getenv("GROWTHEVO_TEST_DATABASE_URL", "").strip()
+    if not url:
+        pytest.skip("requires PostgreSQL")
+    create_app, alice, bob, _ = authenticated_factory
+    monkeypatch.setenv("GROWTHEVO_DATABASE_URL", url)
+    version = "shadow_" + uuid4().hex
+    path = "/api/growth/personalization/shadow-versions"
+    with TestClient(create_app()) as client:
+        response = client.post(path, headers=alice, json={
+            "version_id": version, "target_action_id": "free_shipping", "placement": version,
+        })
+        assert response.status_code == 201, response.text
+        report = response.json()
+        assert report["report"]["status"] == "insufficient_evidence"
+        assert client.get(path + "/" + version, headers=bob).status_code == 404
+        review = {"expected_revision": 0, "action": "reject", "reason": "No sufficient evidence"}
+        assert client.post(path + "/" + version + "/review", headers=bob, json=review).status_code == 404
+        assert version not in {row["version_id"] for row in client.get(path, headers=bob).json()["items"]}
+        reviewed = client.post(path + "/" + version + "/review", headers=alice, json=review)
+        assert reviewed.status_code == 200, reviewed.text
+        assert reviewed.json()["report_digest"] == report["report_digest"]
+        assert client.post(path + "/" + version + "/review", headers=alice, json=review).status_code == 409
+        assert client.get(path + "/" + version, headers=alice).json()["serving_enabled"] is False
