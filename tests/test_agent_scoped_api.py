@@ -216,3 +216,73 @@ def test_shadow_comparison_api_rejects_unreviewed_and_foreign_versions(authentic
         assert client.post(comparisons, headers=bob, json=payload).status_code == 404
         assert client.get(comparisons + "/" + prefix, headers=alice).status_code == 404
         assert client.post(comparisons + "/" + prefix + "/finalize", headers=bob).status_code == 404
+
+
+def test_growth_evolution_api_keeps_growth_and_operator_candidates_separate(authenticated_factory, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from uuid import uuid4
+    from growthevo.web import growth_policy_comparison as comparison_module
+    from growthevo.web.growth_uplift import ShadowUpliftEvaluator
+
+    url = os.getenv("GROWTHEVO_TEST_DATABASE_URL", "").strip()
+    if not url:
+        pytest.skip("requires PostgreSQL")
+    create_app, alice, bob, _ = authenticated_factory
+    monkeypatch.setenv("GROWTHEVO_DATABASE_URL", url)
+    prefix = "evo_" + uuid4().hex[:12]
+    now = datetime.now(timezone.utc)
+    monkeypatch.setattr(comparison_module, "_now", lambda: now)
+    action = "NO_TREATMENT"
+
+    def evaluated(self, target_action_id, placement, *, synthetic=False, transaction=None):
+        return {"status": "shadow_diagnostic_only", "source": "observed",
+                "target_action_id": target_action_id, "placement": placement,
+                "model_version": "binary-dr-shadow-v1", "feature_version": "observed-v1",
+                "strata": [{"stratum": s, "shadow_action_id": action if i == 0 else "NO_TREATMENT"}
+                           for i, s in enumerate(("no_purchase_90d", "single_purchase_90d", "repeat_purchase_90d"))],
+                "estimate": {"difference_pp": 1}, "causal_claim": False, "promotion_allowed": False}
+    monkeypatch.setattr(ShadowUpliftEvaluator, "evaluate", evaluated)
+    versions = "/api/growth/personalization/shadow-versions"
+    comparisons = "/api/growth/personalization/shadow-comparisons"
+    candidates = "/api/growth/evolution/candidates"
+    analyze = "/api/growth/evolution/analyze"
+    with TestClient(create_app()) as client:
+        initial_operator = client.get("/api/evolution/candidates", headers=alice).json()
+        initial_policy = client.get("/api/evolution/policy", headers=alice).json()
+        for suffix in ("_base", "_candidate"):
+            version = prefix + suffix
+            if suffix == "_candidate":
+                action = "free_shipping"
+            response = client.post(versions, headers=alice, json={
+                "version_id": version, "target_action_id": "free_shipping", "placement": prefix,
+            })
+            assert response.status_code == 201, response.text
+            response = client.post(versions + "/" + version + "/review", headers=alice, json={
+                "action": "acknowledge", "reason": "Reviewed test diagnostic", "expected_revision": 0,
+            })
+            assert response.status_code == 200, response.text
+        response = client.post(comparisons, headers=alice, json={
+            "comparison_id": prefix, "champion_version": prefix + "_base",
+            "challenger_version": prefix + "_candidate",
+        })
+        assert response.status_code == 201, response.text
+        assert client.post(analyze, headers=alice, json={"comparison_id": prefix}).status_code == 409
+        now += timedelta(days=37)
+        response = client.post(comparisons + "/" + prefix + "/finalize", headers=alice)
+        assert response.status_code == 200, response.text
+        assert response.json()["report"]["status"] == "insufficient_evidence"
+        assert client.post(analyze, headers=bob, json={"comparison_id": prefix}).status_code == 404
+        result = client.post(analyze, headers=alice, json={"comparison_id": prefix})
+        assert result.status_code == 201, result.text
+        candidate = result.json()
+        assert candidate["proposal"]["source_report_digest"] == response.json()["report_digest"]
+        candidate_path = candidates + "/" + candidate["candidate_id"]
+        assert client.get(candidate_path, headers=bob).status_code == 404
+        review = {"action": "accept_for_investigation", "reason": "Investigate sample support", "expected_revision": 0}
+        assert client.post(candidate_path + "/review", headers=bob, json=review).status_code == 404
+        result = client.post(candidate_path + "/review", headers=alice, json=review)
+        assert result.status_code == 200, result.text
+        assert result.json()["status"] == "investigation_requested"
+        assert client.post(candidate_path + "/review", headers=alice, json=review).status_code == 409
+        assert client.get("/api/evolution/candidates", headers=alice).json() == initial_operator
+        assert client.get("/api/evolution/policy", headers=alice).json() == initial_policy
