@@ -111,3 +111,55 @@ def test_postgres_api_restores_checkpoint_and_browser_token_after_app_restart(au
         assert len(models[-1].contexts) == 1
         assert '"browser_confirmation": "confirmed"' in models[-1].contexts[0]["previous_steps"][-1]["feedback"]
         assert after.get(f"/api/agent/runs/{run_id}", headers=bob).status_code == 404
+
+
+def test_agent_audience_tools_use_authenticated_scope_and_redacted_feedback(authenticated_factory, monkeypatch):
+    from uuid import uuid4
+
+    url = os.getenv("GROWTHEVO_TEST_DATABASE_URL", "").strip()
+    if not url:
+        pytest.skip("requires PostgreSQL")
+    create_app, alice, bob, models = authenticated_factory
+    monkeypatch.setenv("GROWTHEVO_DATABASE_URL", url)
+    prefix = "audience_" + uuid4().hex[:12]
+    segment = prefix + "_segment"
+    with TestClient(create_app()) as client:
+        for index in range(12):
+            response = client.post("/api/growth/customers", headers=alice, json={
+                "customer_id": prefix + f"_{index:02d}",
+                "attributes": {"cohort": prefix, "private": "never-export-this"},
+                "consent": index < 6,
+            })
+            assert response.status_code == 201, response.text
+        for headers in (alice, bob):
+            response = client.post("/api/growth/segments", headers=headers, json={
+                "segment_id": segment, "name": "Private cohort", "equals": {"cohort": prefix},
+            })
+            assert response.status_code == 201, response.text
+        assert "growth.audience_insights" in {
+            item["name"] for item in client.get("/api/agent/tools", headers=alice).json()
+        }
+
+        model = models[-1]
+
+        async def audience_model(**kwargs):
+            context = json.loads(kwargs["user"])
+            model.contexts.append(context)
+            if not context["previous_steps"]:
+                return step("growth.audience_insights", {"segment_id": segment, "origin": "observed"})
+            return finish("Reviewed observed audience")
+
+        monkeypatch.setattr(model, "agenerate", audience_model)
+        for headers, expected in ((alice, "ok"), (bob, "insufficient_cohort")):
+            response = client.post("/api/agent/run", headers=headers, json={"goal": "分析已保存的人群"})
+            assert response.status_code == 200, response.text
+            assert response.json()["status"] == "completed", response.text
+            raw = model.contexts[-1]["previous_steps"][-1]["feedback"]
+            feedback = json.loads(raw)
+            assert feedback["status"] == expected
+            assert "never-export-this" not in raw and prefix not in raw
+            if expected == "ok":
+                assert feedback["cohort_size_band"] == [10, 19]
+                assert feedback["metrics"]["authorized"] == [50, 60]
+            else:
+                assert feedback["metrics"] is None
