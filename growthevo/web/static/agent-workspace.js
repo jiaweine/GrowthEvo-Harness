@@ -2,6 +2,8 @@
 /* Localized tool names are presentation-only; the server still controls permissions. */
 const WORKSPACE_TOOL_LABELS={
   'workspace.read':'读取工作区',
+  'growth.feature_catalog':'读取用户特征定义',
+  'growth.audience_insights':'分析人群汇总',
   'page.navigate':'打开站内页面',
   'campaign.draft':'创建活动草案',
   'approval.review':'申请人工审核',
