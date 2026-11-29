@@ -1,0 +1,64 @@
+name: Customer 360 visual review
+on:
+  push:
+    branches: [docs/customer360-visual-review]
+    paths: ['.github/workflows/customer360-visual-review.yml','scripts/capture_customer360_review.mjs']
+permissions:
+  contents: read
+jobs:
+  capture:
+    if: github.ref == 'refs/heads/docs/customer360-visual-review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    services:
+      postgres:
+        image: postgres:17.11@sha256:e31e3d5327d1806f6177827c9710643e4f35f7ab3f14d26d05332753d3e95ee0
+        env:
+          POSTGRES_USER: growthevo
+          POSTGRES_PASSWORD: growthevo-ci
+          POSTGRES_DB: growthevo_ci
+        ports: ['55432:5432']
+        options: >-
+          --health-cmd "pg_isready -U growthevo -d growthevo_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.12"
+      - name: Install product and actual Chinese glyphs
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+          fc-cache -f
+          python -m pip install -e '.[web]'
+      - name: Capture actual API and demo modes
+        run: |
+          set -euo pipefail
+          GROWTHEVO_MODE=api GROWTHEVO_DATABASE_URL=postgresql://growthevo:growthevo-ci@127.0.0.1:55432/growthevo_ci growthevo-web --host 127.0.0.1 --port 8765 >/tmp/customer-api.log 2>&1 &
+          api=$!
+          GROWTHEVO_MODE=demo growthevo-web --host 127.0.0.1 --port 8766 >/tmp/customer-demo.log 2>&1 &
+          demo=$!
+          trap 'kill "$api" "$demo" 2>/dev/null || true' EXIT
+          for port in 8765 8766; do
+            for attempt in $(seq 1 60); do
+              if curl -fsS http://127.0.0.1:$port/api/growth/customer-directory >/dev/null; then break; fi
+              sleep .5
+            done
+            curl -fsS http://127.0.0.1:$port/api/growth/customer-directory >/dev/null
+          done
+          chrome="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          "$chrome" --headless=new --no-sandbox --disable-dev-shm-usage --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222 --user-data-dir="$(mktemp -d)" --window-size=1680,1050 'http://127.0.0.1:8765/#customers' >/tmp/customer-chrome.log 2>&1 &
+          node --experimental-websocket scripts/capture_customer360_review.mjs
+      - name: Commit review images only to review branch
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/assets/product/customer360-review
+          git commit -m "docs: actual Customer 360 desktop/mobile-web visual review"
+          git push origin HEAD:refs/heads/docs/customer360-visual-review
