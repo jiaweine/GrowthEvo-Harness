@@ -54,8 +54,10 @@ def seed_records() -> Iterator[tuple[str, str, dict[str, Any]]]:
         customer_id = f"demo_customer_{index:02d}"
         yield "customers", customer_id, {
             "customer_id": customer_id,
-            "attributes": {"lifecycle": "new" if index <= 8 else "returning",
-                           "region": "north" if index % 2 else "south"},
+            "attributes": {"display_name": f"演示客户 {index:02d}",
+                           "lifecycle": "new" if index <= 8 else "returning",
+                           "region": "north" if index % 2 else "south",
+                           "plan": ("basic", "plus", "pro")[index % 3]},
             "consent": index != 12, "created_at": stamp(-96),
             **synthetic,
         }
@@ -66,6 +68,17 @@ def seed_records() -> Iterator[tuple[str, str, dict[str, Any]]]:
                 "occurred_at": stamp(-70), "ingested_at": stamp(-69),
                 "properties": {}, **synthetic,
             }
+        # Recorded synthetic behavior, not fabricated live business metrics.
+        for day in range(1, 14):
+            if (day + index) % 3 == 0 or (index == 1 and day in {1, 2, 5, 9}):
+                for sequence in range(1 + (day + index) % 3):
+                    event_id = f"demo_activity_{index:02d}_{day:02d}_{sequence}"
+                    yield "events", event_id, {
+                        "event_id": event_id, "customer_id": customer_id,
+                        "name": ("product_view", "session_start", "add_to_cart")[sequence],
+                        "occurred_at": stamp(-24 * day + sequence),
+                        "ingested_at": stamp(-24 * day + sequence), "properties": {}, **synthetic,
+                    }
         arm = "holdout" if index <= 6 else "free_shipping"
         yield "assignments", f"demo_first_purchase:{customer_id}", {
             "experiment_id": "demo_first_purchase", "customer_id": customer_id,
@@ -82,7 +95,7 @@ def seed_records() -> Iterator[tuple[str, str, dict[str, Any]]]:
                 "event_id": f"demo_purchase_{index:02d}",
                 "customer_id": customer_id, "name": "purchase",
                 "occurred_at": stamp(-24), "ingested_at": stamp(-24),
-                "properties": {"amount": 99 + index}, **synthetic,
+                "properties": {"amount": 99 + index, "currency": "USD"}, **synthetic,
             }
     yield "jobs", "job_demo_welcome_flow_demo_signup_01_0", {
         "job_id": "job_demo_welcome_flow_demo_signup_01_0",
