@@ -960,3 +960,64 @@ def test_audience_insights_suppress_small_groups_and_separate_origins(monkeypatc
     assert small["metrics"] is None
     assert "cohort_size_band" not in small
     assert service.audience_insights(None, "synthetic")["source"] == "synthetic"
+
+
+def test_paired_contrast_uses_logged_propensities_and_frozen_strata():
+    from datetime import timedelta
+    from growthevo.web.growth_personalization import ContextualPersonalizer
+
+    fake = _FakeStore()
+    service = ContextualPersonalizer(fake, "test")
+    start = datetime.now(timezone.utc) - timedelta(days=10)
+    for index in range(80):
+        key = f"contrast_req_{index:02d}"
+        customer = f"contrast_customer_{index:02d}"
+        action = "free_shipping" if index < 40 else "NO_TREATMENT"
+        fake.records[("personalizations", key)] = {
+            "request_id": key, "decision_id": key, "customer_id": customer,
+            "action_id": action, "action_distribution": {"free_shipping": .5, "NO_TREATMENT": .5},
+            "propensity": .5, "synthetic": False, "placement": "checkout",
+            "created_at": start.isoformat(),
+            "feature_context": {"version": "observed-v1", "as_of": start.isoformat(),
+                                "purchase_stratum": "no_purchase_90d"},
+        }
+        fake.records[("personalization_exposures", key)] = {
+            "request_id": key, "decision_id": key, "customer_id": customer,
+            "action_id": action, "surface": "checkout", "occurred_at": start.isoformat(),
+            "synthetic": False,
+        }
+        if index < 20 or 40 <= index < 50:
+            fake.records[("events", key)] = {
+                "event_id": key, "customer_id": customer, "name": "purchase",
+                "occurred_at": (start + timedelta(days=1)).isoformat(), "synthetic": False,
+            }
+    result = service.contrast_evidence("free_shipping", "checkout", stratum="no_purchase_90d")
+    assert result["status"] == "diagnostic_only"
+    assert result["target_ess"] == 40 and result["control_ess"] == 40
+    assert result["estimate"]["target_ips_rate"] == pytest.approx(.5)
+    assert result["estimate"]["control_ips_rate"] == pytest.approx(.25)
+    assert result["estimate"]["difference_pp"] == pytest.approx(25)
+    assert result["estimate"]["approximate_95_interval_pp"][0] < 25
+    assert result["causal_claim"] is False and result["promotion_allowed"] is False
+    assert service.contrast_evidence("free_shipping", "checkout", stratum="repeat_purchase_90d")["estimate"] is None
+    assert service.contrast_evidence("free_shipping", "other_surface")["estimate"] is None
+    assert service.contrast_evidence("free_shipping", "checkout", synthetic=True)["estimate"] is None
+    row = fake.records[("personalizations", "contrast_req_00")]
+    old = row.pop("feature_context")
+    result = service.contrast_evidence("free_shipping", "checkout", stratum="no_purchase_90d")
+    assert result["missing_feature_context_units"] == 1
+    assert result["matured_supported_units"] == 79
+    row["feature_context"] = old
+    row["feature_context"]["as_of"] = (start + timedelta(seconds=1)).isoformat()
+    with pytest.raises(GrowthConflict, match="postdates"):
+        service.contrast_evidence("free_shipping", "checkout", stratum="no_purchase_90d")
+    row["feature_context"]["as_of"] = start.isoformat()
+    row["action_distribution"] = {"free_shipping": .01, "NO_TREATMENT": .99}
+    row["propensity"] = .01
+    result = service.contrast_evidence("free_shipping", "checkout")
+    assert result["status"] == "insufficient_overlap" and result["estimate"] is None
+    assert result["weak_overlap_units"] == 1
+    row["action_distribution"] = {"free_shipping": .5, "NO_TREATMENT": .4}
+    row["propensity"] = .5
+    with pytest.raises(GrowthConflict, match="invalid logged"):
+        service.contrast_evidence("free_shipping", "checkout")
