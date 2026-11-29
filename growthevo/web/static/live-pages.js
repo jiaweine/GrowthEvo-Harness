@@ -352,7 +352,7 @@ dataCenter=async function liveDataCenter(){
  const rows=Array.isArray(values[1])?values[1]:[];
  const persistence=runtime.persistence||{};
  const body=rows.map(item=>'<tr><td><code>'+esc(liveText(item.decision_id))+'</code></td><td>'+esc(liveText(item.placement))+'</td><td>'+esc(liveText(item.action_id))+'</td><td>'+esc(liveNumber(item.propensity)===null?'—':Number(item.propensity).toFixed(4))+'</td><td>'+esc(liveText(item.policy_id))+'</td><td>'+esc(liveText(item.evidence_tier))+'</td></tr>').join('');
- $('#view').innerHTML=head('数据中心','当前运行时的数据边界、持久化后端与最近决策记录。')
+ $('#view').innerHTML=head('数据中心','当前运行时的数据边界、持久化后端与最近决策记录。','<button class="primary" type="button" data-go="customers">用户画像 ↗</button>')
   +'<div class="stat-strip">'
   +'<div class="stat-box"><span>数据模式</span><strong>'+esc(liveText(runtime.data_mode))+'</strong><em>当前运行状态</em></div>'
   +'<div class="stat-box"><span>持久化</span><strong>'+esc(liveText(persistence.backend))+'</strong><em>'+(persistence.active?'已激活':'未激活')+'</em></div>'
