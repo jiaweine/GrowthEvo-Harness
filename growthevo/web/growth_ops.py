@@ -120,6 +120,15 @@ def _feature_snapshot(customer: dict[str, Any], events: list[dict[str, Any]],
         "events_30d": len(recent),
         "purchase_events_30d": sum(name == "purchase" for _, name in recent),
     }
+    # UTC calendar buckets, including the partial current day; zero means no recorded event.
+    today = now.astimezone(UTC).date()
+    days = [(today - timedelta(days=offset)).isoformat() for offset in range(13, -1, -1)]
+    daily = {day: {"date": day, "events": 0, "purchases": 0} for day in days}
+    for at, name in observed:
+        bucket = daily.get(at.astimezone(UTC).date().isoformat())
+        if bucket is not None:
+            bucket["events"] += 1
+            bucket["purchases"] += int(name == "purchase")
     tags = []
     if last is None:
         tags.append("no_recorded_activity")
@@ -136,6 +145,7 @@ def _feature_snapshot(customer: dict[str, Any], events: list[dict[str, Any]],
         "source": features["source"],
         "behavior_features": features,
         "behavior_tags": tags,
+        "activity_series": list(daily.values()),
         "value_features": _value_features(customer, events, now),
     }
 
