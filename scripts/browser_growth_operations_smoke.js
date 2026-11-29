@@ -178,6 +178,13 @@
     const archived=await api('/api/growth/personalization/shadow-versions/'+version);
     assert(archived.status==='rejected'&&archived.revision===1&&!archived.serving_enabled,'registry state mismatch');
     assert(archived.report.status==='insufficient_evidence'&&archived.history.length===2,'immutable evidence or audit history missing');
+    const compareList=fill('shadow-comparisons',{offset:'0'});
+    compareList.requestSubmit();
+    await wait(()=>compareList.querySelector('[data-growth-result]').textContent.includes('已登记'),'comparison directory did not render');
+    const comparison=fill('shadow-comparison-create',{comparison_id:id('comparison'),champion_version:version,challenger_version:id('unknown_version')});
+    comparison.querySelector('[name="confirmed"]').checked=true;
+    comparison.requestSubmit();
+    await wait(()=>comparison.querySelector('[data-growth-result]').textContent.includes('操作失败'),'invalid comparison was not rejected');
     finish('GROWTH_BROWSER_SMOKE_PASS');
   })().catch(error=>finish('GROWTH_BROWSER_SMOKE_FAIL: '+error.message)),0));
 })();
