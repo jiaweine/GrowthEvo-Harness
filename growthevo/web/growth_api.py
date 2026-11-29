@@ -13,11 +13,12 @@ from .growth_channels import ChannelConfigurationError, ChannelWebhook
 from .growth_ops import GrowthOperations
 from .growth_personalization import ContextualPersonalizer
 from .growth_uplift import ShadowUpliftEvaluator
+from .growth_policy_registry import ShadowPolicyRegistry
 from .growth_schemas import (
     CreativeInput, CustomerInput, CustomerUpdate, DeliveryReceiptInput, EventInput,
     ExperimentInput, ExposureInput, JourneyInput, OfferInput, ProcessDueInput,
     PersonalizationInput, PersonalizationExposureInput,
-    SegmentInput, IdentityInput, IdentityEventInput,
+    SegmentInput, IdentityInput, IdentityEventInput, ShadowVersionInput, ShadowReviewInput,
 )
 from .growth_store import GrowthStore
 
@@ -185,6 +186,31 @@ def growth_router(store: GrowthStore | None, *, production: bool,
         return ShadowUpliftEvaluator(operations.store, operations.scope).evaluate(
             target_action_id, placement, synthetic=synthetic,
         )
+
+    def shadow_registry(request: Request) -> ShadowPolicyRegistry:
+        operations = context(request)
+        return ShadowPolicyRegistry(operations.store, operations.scope)
+
+    @router.get("/personalization/shadow-versions")
+    def shadow_versions(request: Request, offset: int = Query(default=0, ge=0, le=2000),
+                        limit: int = Query(default=20, ge=1, le=100)) -> dict[str, Any]:
+        return shadow_registry(request).list(offset=offset, limit=limit, allow_synthetic=not production)
+
+    @router.post("/personalization/shadow-versions", status_code=201)
+    def register_shadow_version(value: ShadowVersionInput, request: Request) -> dict[str, Any]:
+        if production and value.synthetic:
+            raise HTTPException(status_code=403, detail="synthetic evidence unavailable in production")
+        return shadow_registry(request).register(**value.model_dump(mode="json"))
+
+    @router.get("/personalization/shadow-versions/{version_id}")
+    def shadow_version(version_id: str, request: Request) -> dict[str, Any]:
+        return shadow_registry(request).detail(version_id, allow_synthetic=not production)
+
+    @router.post("/personalization/shadow-versions/{version_id}/review")
+    def review_shadow_version(version_id: str, value: ShadowReviewInput,
+                              request: Request) -> dict[str, Any]:
+        return shadow_registry(request).review(
+            version_id, **value.model_dump(mode="json"), allow_synthetic=not production)
 
     @router.get("/experiments")
     def experiments(request: Request) -> list[dict[str, Any]]:
