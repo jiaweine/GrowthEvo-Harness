@@ -105,6 +105,46 @@ def _value_features(customer: dict[str, Any], events: list[dict[str, Any]],
     }
 
 
+def _feature_snapshot(customer: dict[str, Any], events: list[dict[str, Any]],
+                      now: datetime) -> dict[str, Any]:
+    # These features describe recorded behavior, never model predictions.
+    observed = _observed_events(customer, events, now)
+    last = max((at for at, _ in observed), default=None)
+    recent = [(at, name) for at, name in observed if at >= now - timedelta(days=30)]
+    features = {
+        "as_of": _iso(now),
+        "source": "synthetic" if customer.get("synthetic") else "observed",
+        "causal_claim": False,
+        "last_event_at": _iso(last) if last else None,
+        "events_7d": sum(at >= now - timedelta(days=7) for at, _ in recent),
+        "events_30d": len(recent),
+        "purchase_events_30d": sum(name == "purchase" for _, name in recent),
+    }
+    tags = []
+    if last is None:
+        tags.append("no_recorded_activity")
+    elif last >= now - timedelta(days=7):
+        tags.append("active_7d")
+    elif last < now - timedelta(days=30):
+        tags.append("inactive_30d")
+    if features["purchase_events_30d"]:
+        tags.append("purchased_30d")
+    return {
+        "feature_version": "observed-v1",
+        "customer_id": customer["customer_id"],
+        "as_of": _iso(now),
+        "source": features["source"],
+        "behavior_features": features,
+        "behavior_tags": tags,
+        "value_features": _value_features(customer, events, now),
+    }
+
+
+def _identity_key(scope: str, namespace: str, external_id: str) -> str:
+    return sha256(json.dumps([scope, namespace, external_id], separators=(",", ":"),
+                             ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
 def _matches(tx: Any, customer: dict[str, Any], segment: dict[str, Any], *,
              now: datetime | None = None,
              events: list[dict[str, Any]] | None = None) -> bool:
@@ -209,39 +249,80 @@ class GrowthOperations:
             return customer
         return self._write(update)
 
+    def feature_snapshot(self, customer_id: str) -> dict[str, Any]:
+        def inspect(tx: Any) -> dict[str, Any]:
+            customer = _require(tx, "customers", customer_id)
+            return _feature_snapshot(customer, tx.for_customer("events", customer_id), _now())
+        return self._read(inspect)
+
+    def bind_identity(self, customer_id: str, namespace: str, external_id: str) -> dict[str, Any]:
+        key = _identity_key(self.scope, namespace, external_id)
+
+        def bind(tx: Any) -> dict[str, Any]:
+            customer = _require(tx, "customers", customer_id)
+            if customer.get("synthetic"):
+                raise GrowthConflict("external identity cannot bind to synthetic customer")
+            previous = tx.get("identities", key)
+            if previous is not None:
+                if previous["customer_id"] == customer_id and previous["status"] == "active":
+                    return previous
+                raise GrowthConflict("identity is already bound or permanently revoked")
+            if len(tx.for_customer("identities", customer_id)) >= 100:
+                raise GrowthConflict("customer identity history limit exceeded")
+            record = {"binding_id": key, "namespace": namespace,
+                      "customer_id": customer_id, "status": "active",
+                      "bound_at": _iso(_now()), "source": "operator_asserted"}
+            tx.put("identities", key, record, new=True)
+            return record
+        return self._write(bind)
+
+    def resolve_identity(self, namespace: str, external_id: str) -> dict[str, Any]:
+        key = _identity_key(self.scope, namespace, external_id)
+
+        def resolve(tx: Any) -> dict[str, Any]:
+            record = _require(tx, "identities", key)
+            if record["status"] != "active":
+                raise GrowthMissing("active identity not found")
+            return record
+        return self._read(resolve)
+
+    def revoke_identity(self, customer_id: str, binding_id: str) -> dict[str, Any]:
+        def revoke(tx: Any) -> dict[str, Any]:
+            record = _require(tx, "identities", binding_id)
+            if record["customer_id"] != customer_id:
+                raise GrowthMissing("identity not found for customer")
+            if record["status"] == "active":
+                record["status"] = "revoked"
+                record["revoked_at"] = _iso(_now())
+                tx.put("identities", binding_id, record)
+            return record
+        return self._write(revoke)
+
+    def ingest_identity_event(self, namespace: str, external_id: str,
+                              data: dict[str, Any]) -> dict[str, Any]:
+        key = _identity_key(self.scope, namespace, external_id)
+
+        def ingest(tx: Any) -> dict[str, Any]:
+            record = _require(tx, "identities", key)
+            if record["status"] != "active":
+                raise GrowthMissing("active identity not found")
+            occurred = data.get("occurred_at")
+            if occurred and datetime.fromisoformat(occurred) < datetime.fromisoformat(record["bound_at"]):
+                raise GrowthConflict("event predates identity binding; automatic history linking is disabled")
+            return self._ingest_event(tx, dict(data, customer_id=record["customer_id"],
+                                               identity_binding_id=key))
+        return self._write(ingest)
+
     def profile(self, customer_id: str) -> dict[str, Any]:
         def inspect(tx: Any) -> dict[str, Any]:
             customer = _require(tx, "customers", customer_id)
             events = tx.for_customer("events", customer_id)
             now = _now()
-            # These features describe recorded behavior, never model predictions.
-            observed = _observed_events(customer, events, now)
-            last = max((at for at, _ in observed), default=None)
-            recent = [(at, name) for at, name in observed if at >= now - timedelta(days=30)]
-            features = {
-                "as_of": _iso(now),
-                "source": "synthetic" if customer.get("synthetic") else "observed",
-                "causal_claim": False,
-                "last_event_at": _iso(last) if last else None,
-                "events_7d": sum(at >= now - timedelta(days=7) for at, _ in recent),
-                "events_30d": len(recent),
-                "purchase_events_30d": sum(name == "purchase" for _, name in recent),
-            }
-            tags = []
-            if last is None:
-                tags.append("no_recorded_activity")
-            elif last >= now - timedelta(days=7):
-                tags.append("active_7d")
-            elif last < now - timedelta(days=30):
-                tags.append("inactive_30d")
-            if features["purchase_events_30d"]:
-                tags.append("purchased_30d")
             return {
                 "customer": customer,
                 "events": events,
-                "behavior_features": features,
-                "behavior_tags": tags,
-                "value_features": _value_features(customer, events, now),
+                **_feature_snapshot(customer, events, now),
+                "identities": tx.for_customer("identities", customer_id),
                 "revision": _customer_revision(customer),
                 "segments": [s["segment_id"] for s in tx.all("segments") if _matches(tx, customer, s, now=now, events=events)],
                 "experiments": tx.for_customer("assignments", customer_id),
@@ -420,43 +501,44 @@ class GrowthOperations:
         return self._write(stop)
 
     def ingest_event(self, data: dict[str, Any]) -> dict[str, Any]:
-        def ingest(tx: Any) -> dict[str, Any]:
-            customer = _require(tx, "customers", data["customer_id"])
-            event = dict(
-                data,
-                occurred_at=data.get("occurred_at") or _iso(_now()),
-                ingested_at=_iso(_now()),
-                synthetic=bool(customer.get("synthetic", False)),
-            )
-            prior = tx.get("events", event["event_id"])
-            if prior is not None:
-                supplied = {k: v for k, v in data.items()
-                            if k != "occurred_at" or v is not None}
-                comparable = {k: prior[k] for k in supplied}
-                if comparable != supplied:
-                    raise GrowthConflict("event identity reused with different content")
-                return {"event": prior, "new_enrollments": 0, "deduplicated": True}
-            tx.put("events", event["event_id"], event, new=True)
-            started = 0
-            # Historical backfills must not schedule unrequested customer contact.
-            occurred = datetime.fromisoformat(event["occurred_at"])
-            fresh = _now() - timedelta(hours=24) <= occurred <= _now() + timedelta(minutes=5)
-            if not fresh or not customer["consent"]:
-                return {"event": event, "new_enrollments": 0, "deduplicated": False}
-            for journey in tx.all("journeys"):
-                if (journey["trigger_event"] != event["name"]
-                        or _journey_block_reason(tx, customer, journey) is not None):
-                    continue
-                job_id = "job_" + journey["journey_id"] + "_" + event["event_id"] + "_0"
-                job = {"job_id": job_id, "journey_id": journey["journey_id"],
-                       "customer_id": customer["customer_id"], "step_index": 0,
-                       "status": "pending", "due_at": _iso(_now() + timedelta(
-                           seconds=journey["steps"][0]["delay_seconds"])),
-                       "synthetic": customer.get("synthetic", False)}
-                tx.put("jobs", job_id, job, new=True)
-                started += 1
-            return {"event": event, "new_enrollments": started, "deduplicated": False}
-        return self._write(ingest)
+        return self._write(lambda tx: self._ingest_event(tx, data))
+
+    def _ingest_event(self, tx: Any, data: dict[str, Any]) -> dict[str, Any]:
+        customer = _require(tx, "customers", data["customer_id"])
+        event = dict(
+            data,
+            occurred_at=data.get("occurred_at") or _iso(_now()),
+            ingested_at=_iso(_now()),
+            synthetic=bool(customer.get("synthetic", False)),
+        )
+        prior = tx.get("events", event["event_id"])
+        if prior is not None:
+            supplied = {k: v for k, v in data.items()
+                        if k != "occurred_at" or v is not None}
+            comparable = {k: prior.get(k) for k in supplied}
+            if comparable != supplied:
+                raise GrowthConflict("event identity reused with different content")
+            return {"event": prior, "new_enrollments": 0, "deduplicated": True}
+        tx.put("events", event["event_id"], event, new=True)
+        started = 0
+        # Historical backfills must not schedule unrequested customer contact.
+        occurred = datetime.fromisoformat(event["occurred_at"])
+        fresh = _now() - timedelta(hours=24) <= occurred <= _now() + timedelta(minutes=5)
+        if not fresh or not customer["consent"]:
+            return {"event": event, "new_enrollments": 0, "deduplicated": False}
+        for journey in tx.all("journeys"):
+            if (journey["trigger_event"] != event["name"]
+                    or _journey_block_reason(tx, customer, journey) is not None):
+                continue
+            job_id = "job_" + journey["journey_id"] + "_" + event["event_id"] + "_0"
+            job = {"job_id": job_id, "journey_id": journey["journey_id"],
+                   "customer_id": customer["customer_id"], "step_index": 0,
+                   "status": "pending", "due_at": _iso(_now() + timedelta(
+                       seconds=journey["steps"][0]["delay_seconds"])),
+                   "synthetic": customer.get("synthetic", False)}
+            tx.put("jobs", job_id, job, new=True)
+            started += 1
+        return {"event": event, "new_enrollments": started, "deduplicated": False}
 
     def process_due(self, *, limit: int = 50) -> dict[str, Any]:
         def process(tx: Any) -> dict[str, Any]:
