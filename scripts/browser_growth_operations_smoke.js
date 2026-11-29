@@ -185,6 +185,17 @@
     comparison.querySelector('[name="confirmed"]').checked=true;
     comparison.requestSubmit();
     await wait(()=>comparison.querySelector('[data-growth-result]').textContent.includes('操作失败'),'invalid comparison was not rejected');
+    go('evolution');
+    await wait(()=>document.querySelector('#growth-evolution-analyze'),'growth evolution panel missing');
+    document.querySelector('#growth-evolution-list').click();
+    await wait(()=>document.querySelector('#growth-evolution-status')?.textContent.includes('已登记'),'growth evolution archive did not load');
+    const evolutionForm=document.querySelector('#growth-evolution-analyze');
+    evolutionForm.querySelector('[name="comparison_id"]').value=id('unknown_comparison');
+    evolutionForm.requestSubmit();
+    await wait(()=>document.querySelector('#growth-evolution-status')?.textContent.includes('操作失败'),'missing comparison should not generate a proposal');
+    assert(!document.querySelector('#growth-evolution-review'),'unexpected review form for missing evidence');
+    document.querySelector('#growth-evolution-open').click();
+    await wait(()=>document.querySelector('[data-growth-tab="feedback"]')?.getAttribute('aria-pressed')==='true','evolution link did not return to comparison workspace');
     finish('GROWTH_BROWSER_SMOKE_PASS');
   })().catch(error=>finish('GROWTH_BROWSER_SMOKE_FAIL: '+error.message)),0));
 })();
