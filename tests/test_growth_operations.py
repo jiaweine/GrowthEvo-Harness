@@ -355,6 +355,11 @@ def test_growth_postgres_scopes_isolate_identical_ids_and_replicas():
             "consent": False,
         })
         assert a.profile(customer_id)["customer"]["attributes"]["region"] == "A"
+        assert a.customer_directory(query="shared_customer", consent=True)["matched"] == 1
+        assert b.customer_directory(query="shared_customer", consent=True)["matched"] == 0
+        assert b.customer_directory()["items"][0]["attributes"]["region"] == "B"
+        assert a.customer_directory()["counts"]["total"] == 1
+        assert b.customer_directory()["counts"]["authorized"] == 0
         assert b.profile(customer_id)["customer"]["attributes"]["region"] == "B"
         a.ingest_event(_event("event_visible_only_a", customer_id, "signup"))
         assert len(a.profile(customer_id)["events"]) == 1
