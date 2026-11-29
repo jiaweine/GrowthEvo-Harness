@@ -187,6 +187,13 @@
     await wait(()=>comparison.querySelector('[data-growth-result]').textContent.includes('操作失败'),'invalid comparison was not rejected');
     go('evolution');
     await wait(()=>document.querySelector('#growth-evolution-analyze'),'growth evolution panel missing');
+    const pickerButton=document.querySelector('#growth-evolution-pick');
+    pickerButton.click();
+    await wait(()=>!document.querySelector('#growth-evolution-picker').hidden&&document.querySelector('#growth-evolution-picker').innerText.includes('业务报告')&&!document.querySelector('#growth-evolution-picker').innerText.includes('正在读取'),'eligible comparison picker did not resolve');
+    assert(pickerButton.getAttribute('aria-expanded')==='true','picker accessibility state missing');
+    assert(getComputedStyle(document.querySelector('#growth-evolution-source')).borderRadius==='8px','evolution input missing Nightfall control style');
+    pickerButton.click();
+    assert(document.querySelector('#growth-evolution-picker').hidden&&pickerButton.getAttribute('aria-expanded')==='false','picker did not close');
     document.querySelector('#growth-evolution-list').click();
     await wait(()=>document.querySelector('#growth-evolution-status')?.textContent.includes('已登记'),'growth evolution archive did not load');
     const evolutionForm=document.querySelector('#growth-evolution-analyze');
