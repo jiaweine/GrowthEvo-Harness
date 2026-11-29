@@ -68,6 +68,13 @@ class GrowthOperations:
             raise ValueError("unsupported collection")
         return self._read(lambda tx: tx.all(kind))
 
+    def customer_directory(self, *, query: str = "", origin: str = "all",
+                           consent: bool | None = None, offset: int = 0,
+                           limit: int = 12) -> dict[str, Any]:
+        return self._read(lambda tx: tx.customer_directory(
+            query=query, origin=origin, consent=consent, offset=offset, limit=limit,
+        ))
+
     def create(self, kind: str, key: str, data: dict[str, Any]) -> dict[str, Any]:
         if kind not in {"customers", "segments", "offers", "creatives"}:
             raise ValueError("unsupported resource")
@@ -97,14 +104,14 @@ class GrowthOperations:
             customer = _require(tx, "customers", customer_id)
             return {
                 "customer": customer,
-                "events": [e for e in tx.all("events") if e["customer_id"] == customer_id],
+                "events": tx.for_customer("events", customer_id),
                 "segments": [s["segment_id"] for s in tx.all("segments") if _matches(customer, s)],
-                "experiments": [e for e in tx.all("assignments") if e["customer_id"] == customer_id],
-                "deliveries": [d for d in tx.all("deliveries") if d["customer_id"] == customer_id],
-                "jobs": [j for j in tx.all("jobs") if j["customer_id"] == customer_id],
-                "exposures": [e for e in tx.all("exposures") if e["customer_id"] == customer_id],
-                "decisions": [d for d in tx.all("personalizations") if d["customer_id"] == customer_id],
-                "personalization_exposures": [e for e in tx.all("personalization_exposures") if e["customer_id"] == customer_id],
+                "experiments": tx.for_customer("assignments", customer_id),
+                "deliveries": tx.for_customer("deliveries", customer_id),
+                "jobs": tx.for_customer("jobs", customer_id),
+                "exposures": tx.for_customer("exposures", customer_id),
+                "decisions": tx.for_customer("personalizations", customer_id),
+                "personalization_exposures": tx.for_customer("personalization_exposures", customer_id),
             }
         return self._read(inspect)
 
