@@ -77,14 +77,18 @@ try {
   await shot("customer360-desktop", "document.querySelectorAll('.people-chart-day').length===14 && !!document.querySelector('#people-edit')");
   await call("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await evaluate("document.querySelector('#people-back').click(); true");
-  await shot("customer360-mobile-directory", "getComputedStyle(document.querySelector('.people-directory')).display!=='none' && getComputedStyle(document.querySelector('.people-detail')).display==='none'");
+  await sleep(600);
+  await shot("customer360-mobile-directory", "getComputedStyle(document.querySelector('.people-directory')).display!=='none' && getComputedStyle(document.querySelector('.people-detail')).display==='none' && document.querySelector('.sidebar').getBoundingClientRect().right<=1");
   await evaluate("document.querySelector('[data-people-id]').click(); true");
-  await shot("customer360-mobile-detail", "document.querySelectorAll('.people-chart-day').length===14 && getComputedStyle(document.querySelector('.people-detail')).display!=='none'");
+  await sleep(350);
+  await shot("customer360-mobile-detail", "document.querySelectorAll('.people-chart-day').length===14 && getComputedStyle(document.querySelector('.people-detail')).display!=='none' && getComputedStyle(document.querySelector('.people-directory-header')).display==='none'");
   await call("Page.navigate",{url:"http://127.0.0.1:8766/#customers"});
   await wait("location.port==='8766' && !!document.querySelector('#people-search') && document.querySelectorAll('[data-people-id]').length===12", "explicit demo directory");
   await evaluate("closeAgent(); document.querySelector('[data-people-id]').click(); true");
   await shot("customer360-mobile-demo", "document.querySelectorAll('.people-chart-day').length===14 && !document.querySelector('#people-edit') && document.querySelector('#people-message').textContent.includes('模拟记录')");
   await call("Emulation.setDeviceMetricsOverride", { width: 1680, height: 1050, deviceScaleFactor: 1, mobile: false });
+  await evaluate("closeAgent(); true");
+  await sleep(600);
   await shot("customer360-desktop-demo", "document.querySelectorAll('.people-chart-day').length===14 && document.querySelector('#people-detail').textContent.includes('USD')");
   writeFileSync(output + "/capture.json", JSON.stringify({source_commit:process.env.GITHUB_SHA, mode:"api and explicit demo", rendered_chinese_fonts:fontChecks, viewports:{desktop:[1680,1050],mobile_web:[390,844]}, note:"actual Chromium capture; native app not rendered; synthetic example data"},null,2)+"\n");
 } finally { ws.close(); }
