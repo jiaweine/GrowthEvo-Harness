@@ -14,11 +14,12 @@ from .growth_ops import GrowthOperations
 from .growth_personalization import ContextualPersonalizer
 from .growth_uplift import ShadowUpliftEvaluator
 from .growth_policy_registry import ShadowPolicyRegistry
+from .growth_policy_comparison import ShadowPolicyComparison
 from .growth_schemas import (
     CreativeInput, CustomerInput, CustomerUpdate, DeliveryReceiptInput, EventInput,
     ExperimentInput, ExposureInput, JourneyInput, OfferInput, ProcessDueInput,
     PersonalizationInput, PersonalizationExposureInput,
-    SegmentInput, IdentityInput, IdentityEventInput, ShadowVersionInput, ShadowReviewInput,
+    SegmentInput, IdentityInput, IdentityEventInput, ShadowVersionInput, ShadowReviewInput, ShadowComparisonInput,
 )
 from .growth_store import GrowthStore
 
@@ -211,6 +212,28 @@ def growth_router(store: GrowthStore | None, *, production: bool,
                               request: Request) -> dict[str, Any]:
         return shadow_registry(request).review(
             version_id, **value.model_dump(mode="json"), allow_synthetic=not production)
+
+    def shadow_comparison(request: Request) -> ShadowPolicyComparison:
+        operations = context(request)
+        return ShadowPolicyComparison(operations.store, operations.scope)
+
+    @router.get("/personalization/shadow-comparisons")
+    def shadow_comparisons(request: Request, offset: int = Query(default=0, ge=0, le=2000),
+                           limit: int = Query(default=20, ge=1, le=100)) -> dict[str, Any]:
+        return shadow_comparison(request).list(offset=offset, limit=limit, allow_synthetic=not production)
+
+    @router.post("/personalization/shadow-comparisons", status_code=201)
+    def create_shadow_comparison(value: ShadowComparisonInput, request: Request) -> dict[str, Any]:
+        return shadow_comparison(request).create(**value.model_dump(mode="json"),
+                                                allow_synthetic=not production)
+
+    @router.get("/personalization/shadow-comparisons/{comparison_id}")
+    def read_shadow_comparison(comparison_id: str, request: Request) -> dict[str, Any]:
+        return shadow_comparison(request).detail(comparison_id, allow_synthetic=not production)
+
+    @router.post("/personalization/shadow-comparisons/{comparison_id}/finalize")
+    def finalize_shadow_comparison(comparison_id: str, request: Request) -> dict[str, Any]:
+        return shadow_comparison(request).finalize(comparison_id, allow_synthetic=not production)
 
     @router.get("/experiments")
     def experiments(request: Request) -> list[dict[str, Any]]:
