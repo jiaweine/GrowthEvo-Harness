@@ -59,6 +59,7 @@ function growthEditors(customers,segments,creatives,offers,experiments){
       growthForm('report','查看实验报告','包含分组、样本成熟度与 SRM，不声明因果效果。',growthField('实验',growthSelect('experiment_id',expOptions,'required')),'读取报告')+'</div>'+
     '<div data-growth-panel="feedback" class="growth-editor-grid" hidden>'+
       growthForm('event','记录业务事件','仅记录实际发生的业务事件。事件 ID 由操作员提供，可用于安全重试。',growthIdField('event_id')+growthField('客户',growthSelect('customer_id',customersOptions,'required'))+growthEventField('name','事件名称')+growthJsonField('properties','事件属性 JSON'),'记录事件')+
+      growthForm('identity-event','按外部身份记录事件','仅对已绑定且有效的身份记录实际事件；不自动关联历史。',growthIdField('event_id')+growthField('身份来源命名空间',growthInput('namespace','required pattern="[a-z][a-z0-9_\\-]{1,39}" maxlength="40" placeholder="例如 web_device"'))+growthField('外部不透明 ID',growthInput('external_id','required minlength="8" maxlength="128" autocomplete="off"'))+growthEventField('name','事件名称')+growthJsonField('properties','事件属性 JSON'),'记录关联事件')+
       growthForm('evidence','离线策略证据','仅查询非模拟证据；证据不足时不允许推广。',growthField('目标动作',growthSelect('target_action_id',['NO_TREATMENT','free_shipping','coupon_10','push_reminder','email_guide'].map(x=>'<option>'+x+'</option>').join(''))),'查看证据')+'</div></section>';
 }
 function growthPayload(kind,form,creatives){
@@ -90,6 +91,7 @@ function growthPayload(kind,form,creatives){
     })}];
     case 'experiment':return ['experiments',{experiment_id:val('experiment_id'),name:val('name'),metric_event:val('metric_event'),control:'holdout',variants:[{key:'holdout',weight:num('control_weight')},{key:'treatment',weight:100-num('control_weight')}],window_days:num('window_days')}];
     case 'event':return ['events',{event_id:val('event_id'),customer_id:val('customer_id'),name:val('name'),properties:growthJson(val('properties'),32)}];
+    case 'identity-event':return ['events/by-identity',{namespace:val('namespace'),external_id:val('external_id'),event_id:val('event_id'),name:val('name'),properties:growthJson(val('properties'),32)}];
     case 'profile':return ['customers/'+growthKey(val('customer_id'))];
     case 'segment-preview':return ['segments/'+growthKey(val('segment_id'))+'/preview'];
     case 'report':return ['experiments/'+growthKey(val('experiment_id'))+'/report'];
@@ -351,12 +353,19 @@ function peopleValueMarkup(value){
  '<dl class="people-kv">'+[['最近购买',peopleDate(value.last_purchase_at)],['R · 购买间隔（天）',value.recency_days],['F · 近 90 天购买事件',value.purchase_events_90d],['金额有效事件',value.amount_records_90d],['金额缺失或无效事件',value.missing_amount_records_90d]].map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(peopleText(v))+'</dd>').join('')+'</dl>'+
  '<h3>M · 近 90 天记录金额（分币种）</h3>'+peopleTable(value.recorded_amounts_90d||[],[['币种',x=>x.currency],['记录金额',x=>x.amount]])+'<p>仅统计明确 amount 与 currency 的购买事件；不进行汇率转换、订单去重或退款核算。不是净收入、预测 LTV 或因果增量。'+(value.source==='synthetic'?'模拟数据。':'')+'</p><p>计算时间：'+esc(peopleDate(value.as_of))+'</p></section>';
 }
+function peopleIdentityMarkup(profile){
+ const rows=profile.identities||[];
+ const customer=profile.customer;
+ return '<section><h3>关联身份</h3><p>仅绑定已核实的不透明外部标识（例如 CRM 客户号、应用设备号）；不要输入邮箱、手机号或凭据。绑定不代表身份验证或营销授权，不合并历史客户。</p>'+
+ (rows.length?'<div class="people-scroll"><table class="people-table"><thead><tr><th>来源命名空间</th><th>绑定标识</th><th>状态</th><th>绑定时间</th><th>撤销时间</th><th>操作</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.namespace)+'</td><td><code>'+esc(r.binding_id.slice(0,12))+'…</code></td><td>'+peopleStatus(r.status==='active'?'有效':'已撤销',r.status==='active'?'success':'warning')+'</td><td>'+esc(peopleDate(r.bound_at))+'</td><td>'+esc(peopleDate(r.revoked_at))+'</td><td>'+(r.status==='active'?'<button type="button" class="secondary" data-identity-revoke="'+esc(r.binding_id)+'">撤销绑定</button>':'—')+'</td></tr>').join('')+'</tbody></table></div>':peopleEmpty('暂无外部身份绑定'))+
+ (customer.synthetic?'<p>模拟客户不允许绑定业务身份。</p>':'<form id="people-identity-bind" class="people-editor"><label>来源命名空间<input name="namespace" required pattern="[a-z][a-z0-9_\\-]{1,39}" maxlength="40" placeholder="例如 crm_customer"></label><label>外部不透明 ID<input name="external_id" required minlength="8" maxlength="128" autocomplete="off" placeholder="已核实的应用标识"></label><label><input name="confirmed" type="checkbox" required> 我已核实该标识归属此客户</label><button type="submit" class="primary">绑定身份</button></form>')+'<p role="status" id="people-identity-status"></p><p>撤销仅阻止后续身份解析，不迁移或删除既有事件；该标识不能再次绑定。</p></section>';
+}
 function peopleDetailMarkup(profile,segments){
  const c=profile.customer,activity=peopleActivity(profile),attrs=Object.entries(c.attributes||{}),segmentNames=profile.segments.map(id=>{const segment=segments.find(s=>s.segment_id===id);return {id,name:segment?.name||id,rule:segment?growthSegmentRule(segment):'—'}});
  const tabs=[['overview','概览'],['attributes','属性与授权'],['activity','活动时间线'],['segments','人群'],['experiments','实验'],['decisions','智能决策'],['delivery','旅程与触达']];
  const panels={
  overview:'<div class="people-detail-grid"><section><h3>客户属性</h3>'+ (attrs.length?'<dl class="people-kv">'+attrs.slice(0,8).map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(peopleText(v))+'</dd>').join('')+'</dl>':peopleEmpty('暂无客户属性'))+'</section><section><h3>人群归属</h3>'+(segmentNames.length?segmentNames.map(s=>peopleStatus(s.name)).join(' '):peopleEmpty('未匹配任何人群'))+'<h3>数据来源与授权</h3><p>'+peopleSource(c)+' '+peopleConsent(c)+'</p><p>创建：'+esc(peopleDate(c.created_at))+'</p><p>更新：'+esc(peopleDate(c.updated_at))+'</p></section>'+peopleFeatureMarkup(profile.behavior_features,profile.behavior_tags||[])+peopleValueMarkup(profile.value_features)+'</div><h3>最近活动</h3>'+peopleTimeline(activity.slice(0,6)),
- attributes:'<h3>当前属性与授权</h3><p>属性为当前快照，不是历史变更日志。营销授权为全局布尔状态，并非各渠道订阅偏好。</p>'+peopleTable(attrs.map(([key,value])=>({key,value})),[['属性',x=>x.key],['值',x=>x.value],['类型',x=>typeof x.value]])+'<p>'+peopleConsent(c)+'</p>',
+ attributes:'<h3>当前属性与授权</h3><p>属性为当前快照，不是历史变更日志。营销授权为全局布尔状态，并非各渠道订阅偏好。</p>'+peopleTable(attrs.map(([key,value])=>({key,value})),[['属性',x=>x.key],['值',x=>x.value],['类型',x=>typeof x.value]])+'<p>'+peopleConsent(c)+'</p>'+peopleIdentityMarkup(profile),
  activity:peopleTimeline(activity),
  segments:peopleTable(segmentNames,[['人群名称',x=>x.name],['人群 ID',x=>x.id],['当前匹配规则',x=>x.rule]])+'<p>按当前属性、行为时间窗与价值规则计算，并非历史入群记录；匹配不等于授权。</p>',
  experiments:'<h3>分组记录</h3>'+peopleTable(profile.experiments,[['实验',x=>x.experiment_id],['分组',x=>x.variant],['分配时间',x=>peopleDate(x.assigned_at)]])+'<h3>实际记录的曝光</h3>'+peopleTable(peopleLatest(profile.exposures||[]),[['实验',x=>x.experiment_id],['分组',x=>x.variant],['位置',x=>x.surface],['时间',x=>peopleDate(x.occurred_at)]])+'<p>分组和曝光不等于增量收益。</p>',
@@ -415,14 +424,24 @@ async function peoplePage(message=''){
      $('#people-count').textContent='查询失败';
    }
  };
- const select=async(id)=>{
+ const select=async(id,initialTab='overview')=>{
    if(!valid())return;
-   peopleSelected=id;peopleTab='overview';const request=++peopleDetailEpoch;
+   peopleSelected=id;peopleTab=initialTab;const request=++peopleDetailEpoch;
    if(!$('#people-prev').disabled||rows.some(x=>x.customer_id===id))renderList();detail.innerHTML='<p role="status">正在读取客户档案…</p>';
    try{
      const profile=await api('/api/growth/customers/'+growthKey(id));
      if(!valid()||request!==peopleDetailEpoch)return;
-     const draw=()=>{detail.innerHTML=peopleDetailMarkup(profile,segments);$('#people-open-growth',detail).onclick=()=>{growthSelectedCustomer=profile.customer.customer_id;growthSelectedTab='feedback';go('growthOps')};$$('[data-people-tab]',detail).forEach(b=>b.onclick=()=>{peopleTab=b.dataset.peopleTab;draw();$('[data-people-tab="'+peopleTab+'"]',detail).focus()});$('#people-edit',detail).onclick=()=>{detail.innerHTML=peopleEditor(profile.customer);peopleBindEditor(detail,profile.customer,async id=>{peopleSelected=id;await peoplePage('已保存客户变更')},draw,profile.revision)}};
+     const draw=()=>{detail.innerHTML=peopleDetailMarkup(profile,segments);$('#people-open-growth',detail).onclick=()=>{growthSelectedCustomer=profile.customer.customer_id;growthSelectedTab='feedback';go('growthOps')};$$('[data-people-tab]',detail).forEach(b=>b.onclick=()=>{peopleTab=b.dataset.peopleTab;draw();$('[data-people-tab="'+peopleTab+'"]',detail).focus()});$('#people-edit',detail).onclick=()=>{detail.innerHTML=peopleEditor(profile.customer);peopleBindEditor(detail,profile.customer,async id=>{peopleSelected=id;await peoplePage('已保存客户变更')},draw,profile.revision)};
+       const status=$('#people-identity-status',detail),bind=$('#people-identity-bind',detail);
+       const mutate=async(button,path,payload)=>{
+         if(button.disabled)return;button.disabled=true;
+         try{await growthPost(path,payload);if(valid()&&request===peopleDetailEpoch&&button.isConnected)await select(id,'attributes')}
+         catch(err){if(status?.isConnected)status.textContent='操作失败：'+(err?.message||String(err))}
+         finally{button.disabled=false}
+       };
+       if(bind)bind.onsubmit=e=>{e.preventDefault();if(!bind.reportValidity())return;const data=new FormData(bind);if(!data.get('confirmed'))return;void mutate($('button[type=submit]',bind),'customers/'+growthKey(id)+'/identities',{namespace:String(data.get('namespace')).trim(),external_id:String(data.get('external_id')).trim()})};
+       $$('[data-identity-revoke]',detail).forEach(b=>b.onclick=()=>{if(window.confirm('撤销该身份绑定？以后不能通过此标识记录事件，既有事件不会迁移或删除。'))void mutate(b,'customers/'+growthKey(id)+'/identities/'+growthKey(b.dataset.identityRevoke)+'/revoke',{})});
+     };
      draw();
    }catch(err){if(valid()&&request===peopleDetailEpoch){if(typeof isAuthRequiredError==='function'&&isAuthRequiredError(err)){renderAuthRequired(err);return}detail.innerHTML=peopleEmpty('读取画像失败：'+(err?.message||String(err)));const retry=document.createElement('button');retry.className='secondary';retry.textContent='重试';retry.onclick=()=>select(id);detail.append(retry)}}
  };
