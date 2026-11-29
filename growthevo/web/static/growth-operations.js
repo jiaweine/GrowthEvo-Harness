@@ -62,7 +62,11 @@ function growthEditors(customers,segments,creatives,offers,experiments){
       growthForm('identity-event','按外部身份记录事件','仅对已绑定且有效的身份记录实际事件；不自动关联历史。',growthIdField('event_id')+growthField('身份来源命名空间',growthInput('namespace','required pattern="[a-z][a-z0-9_\\-]{1,39}" maxlength="40" placeholder="例如 web_device"'))+growthField('外部不透明 ID',growthInput('external_id','required minlength="8" maxlength="128" autocomplete="off"'))+growthEventField('name','事件名称')+growthJsonField('properties','事件属性 JSON'),'记录关联事件')+
       growthForm('evidence','离线策略证据','仅查询非模拟证据；证据不足时不允许推广。',growthField('目标动作',growthSelect('target_action_id',['NO_TREATMENT','free_shipping','coupon_10','push_reminder','email_guide'].map(x=>'<option>'+x+'</option>').join(''))),'查看证据')+
       growthForm('contrast','增量效果诊断','同一展示位置、已确认曝光的 IPS 对照比较；不表示已验证因果效果。',growthField('治疗动作',growthSelect('target_action_id',['free_shipping','coupon_10','push_reminder','email_guide'].map(x=>'<option>'+x+'</option>').join('')))+growthField('展示位置',growthInput('placement','required maxlength="100" minlength="2" value="growth_workspace"'))+growthField('决策时购买分层',growthSelect('stratum','<option value="all">全部</option><option value="no_purchase_90d">近90天无购买</option><option value="single_purchase_90d">近90天单次购买</option><option value="repeat_purchase_90d">近90天重复购买</option>')),'比较不干预组')+
-      growthForm('shadow-uplift','Uplift 影子策略验证','复用交叉拟合 DR Learner；仅评估成熟的二元决策日志，按时间独立留出。不会改变在线策略。',growthField('治疗动作',growthSelect('target_action_id',['free_shipping','coupon_10','push_reminder','email_guide'].map(x=>'<option>'+x+'</option>').join('')))+growthField('展示位置',growthInput('placement','required maxlength="100" minlength="2" value="growth_workspace"')),'运行离线验证')+'</div></section>';
+      growthForm('shadow-uplift','Uplift 影子策略验证','复用交叉拟合 DR Learner；仅评估成熟的二元决策日志，按时间独立留出。不会改变在线策略。',growthField('治疗动作',growthSelect('target_action_id',['free_shipping','coupon_10','push_reminder','email_guide'].map(x=>'<option>'+x+'</option>').join('')))+growthField('展示位置',growthInput('placement','required maxlength="100" minlength="2" value="growth_workspace"')),'运行离线验证')+
+      growthForm('shadow-register','登记影子评估版本','服务端重新计算并冻结报告；版本 ID 重试幂等，不发布模型。',growthIdField('version_id')+growthField('治疗动作',growthSelect('target_action_id',['free_shipping','coupon_10','push_reminder','email_guide'].map(x=>'<option>'+x+'</option>').join('')))+growthField('展示位置',growthInput('placement','required maxlength="100" minlength="2" value="growth_workspace"')),'登记版本')+
+      growthForm('shadow-versions','影子评估版本目录','查询已保存报告与审核状态。',growthField('列表偏移',growthInput('offset','type="number" min="0" max="2000" step="20" value="0" required')),'读取版本列表')+
+      growthForm('shadow-version','版本详情与审核','读取不可变报告、当前审核版本和历史。',growthIdField('version_id'),'读取版本')+
+      growthForm('shadow-review','记录人工审核','只记录诊断查阅、驳回或撤回，不允许发布。先读取版本确认当前修订号。',growthIdField('version_id')+growthField('当前修订号',growthInput('expected_revision','type="number" min="0" max="2" step="1" required'))+growthField('审核操作',growthSelect('action','<option value="acknowledge">确认诊断已查阅</option><option value="reject">驳回</option><option value="withdraw">撤回版本（不可恢复）</option>'))+growthField('审核理由','<textarea name="reason" required minlength="5" maxlength="1000" rows="3"></textarea>')+'<label><input type="checkbox" name="confirmed" required> 我确认此操作只记录审核，不发布策略</label>','记录审核')+'</div></section>';
 }
 function growthPayload(kind,form,creatives){
   const d=new FormData(form), val=k=>String(d.get(k)||'').trim(), num=k=>Number(val(k));
@@ -97,6 +101,12 @@ function growthPayload(kind,form,creatives){
     case 'profile':return ['customers/'+growthKey(val('customer_id'))];
     case 'segment-preview':return ['segments/'+growthKey(val('segment_id'))+'/preview'];
     case 'report':return ['experiments/'+growthKey(val('experiment_id'))+'/report'];
+    case 'shadow-register':return ['personalization/shadow-versions',{version_id:val('version_id'),target_action_id:val('target_action_id'),placement:val('placement')}];
+    case 'shadow-versions':return ['personalization/shadow-versions?offset='+num('offset')+'&limit=20'];
+    case 'shadow-version':return ['personalization/shadow-versions/'+growthKey(val('version_id'))];
+    case 'shadow-review':{
+      if(!d.get('confirmed'))throw Error('请确认审核操作');
+      return ['personalization/shadow-versions/'+growthKey(val('version_id'))+'/review',{expected_revision:num('expected_revision'),action:val('action'),reason:val('reason')}];}
     case 'shadow-uplift':return ['personalization/shadow-uplift?'+new URLSearchParams({target_action_id:val('target_action_id'),placement:val('placement')}).toString()];
     case 'contrast':return ['personalization/contrast-evidence?'+new URLSearchParams({target_action_id:val('target_action_id'),placement:val('placement'),stratum:val('stratum')}).toString()];
     case 'evidence':return ['personalization/offline-evidence?target_action_id='+growthKey(val('target_action_id'))];
@@ -105,6 +115,15 @@ function growthPayload(kind,form,creatives){
 }
 let growthSelectedTab='customer';
 let growthSelectedCustomer='';
+const shadowReviewLabels={pending_review:'待人工审核',reviewed_diagnostic:'诊断已查阅',rejected:'已驳回',withdrawn:'已撤回'};
+function growthShadowRegistryMarkup(result){
+  if(Array.isArray(result.items)){
+    return '<p>已登记 '+esc(result.total)+' 个版本 · 当前偏移 '+esc(result.offset)+'</p>'+peopleTable(result.items,[['版本 ID',x=>x.version_id],['审核状态',x=>shadowReviewLabels[x.status]||x.status],['修订号',x=>x.revision],['动作',x=>x.target_action_id],['证据状态',x=>x.evidence_status],['来源',x=>x.source==='synthetic'?'模拟':'业务'],['登记时间',x=>peopleDate(x.registered_at)]])+'<p>所有版本均禁止发布；使用版本 ID 查询完整报告。</p>';
+  }
+  return '<h3>'+esc(result.version_id)+'</h3><div class="people-actions">'+peopleStatus(shadowReviewLabels[result.status]||result.status)+' '+peopleStatus('未发布 / 无模型制品')+'</div>'+
+    '<dl class="people-kv">'+[['当前修订号',result.revision],['登记时间',peopleDate(result.registered_at)],['报告摘要',result.report_digest]].map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(peopleText(v))+'</dd>').join('')+'</dl>'+
+    growthShadowMarkup(result.report)+'<h3>审核历史</h3>'+peopleTable(result.history||[],[['修订号',x=>x.revision],['操作',x=>({registered:'登记',acknowledge:'确认查阅',reject:'驳回',withdraw:'撤回'})[x.action]||x.action],['时间',x=>peopleDate(x.at)],['理由',x=>x.reason||'—']])+'<p>审核仅为当前工作空间的人工记录，不代表独立审批或上线许可。</p>';
+}
 function growthShadowMarkup(result){
   const labels={shadow_diagnostic_only:'影子评估 · 禁止自动推广',insufficient_evidence:'成熟训练或留出证据不足',insufficient_overlap:'分配概率支持不足',insufficient_feature_support:'特征支持不足',insufficient_holdout_support:'留出集有效样本不足',missing_outcome_provenance:'购买事件缺少入库时间'};
   const n=v=>typeof v==='number'&&Number.isFinite(v)?v.toFixed(2):'—';
@@ -149,7 +168,7 @@ function bindGrowthEditors(creatives,offers,refresh){
       const [path,body]=growthPayload(form.dataset.growthForm,form,creatives);
       const result=body===undefined?await api('/api/growth/'+path):await growthPost(path,body);
       if(!form.isConnected||state.route!=='growthOps')return;
-      if(form.dataset.growthForm==='contrast')status.innerHTML=growthContrastMarkup(result);else if(form.dataset.growthForm==='shadow-uplift')status.innerHTML=growthShadowMarkup(result);else status.textContent=JSON.stringify(result,null,2);
+      if(form.dataset.growthForm==='contrast')status.innerHTML=growthContrastMarkup(result);else if(form.dataset.growthForm==='shadow-uplift')status.innerHTML=growthShadowMarkup(result);else if(['shadow-register','shadow-versions','shadow-version','shadow-review'].includes(form.dataset.growthForm))status.innerHTML=growthShadowRegistryMarkup(result);else status.textContent=JSON.stringify(result,null,2);
       if(body!==undefined){toast('后端已确认保存');await refresh('已保存：'+path+' · '+JSON.stringify(result).slice(0,400));}
     }catch(error){if(form.isConnected)status.textContent='操作失败：'+(error?.message||String(error))}
     finally{button.disabled=false}
