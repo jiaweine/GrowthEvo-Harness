@@ -253,7 +253,7 @@ async function confirmFirstPartyUiControls(result){
     open_channel_filter:'打开渠道筛选',focus_campaign_name:'定位活动名称'};
   const routes=new Set(['dashboard','opportunities','campaigns','campaignStudio',
     'experiments','approvals','evolution','harness','realtime','evidence','execution',
-    'data','growthOps','integrations','settings']);
+    'data','customers','growthOps','integrations','settings']);
   const receipts=[];
   const messages=[];
   for(const action of actions){
@@ -327,7 +327,7 @@ const AGENT_STATUS_LABELS={
   ui_confirmed:'界面操作已收到回执',ui_failed:'界面操作未全部完成',unknown:'未知状态'
 };
 const AGENT_TOOL_LABELS={
-  'workspace.read':'读取工作区','page.navigate':'打开站内页面',
+  'workspace.read':'读取工作区','growth.feature_catalog':'读取用户特征定义','growth.audience_insights':'分析人群汇总','page.navigate':'打开站内页面',
   'campaign.draft':'创建活动草案','approval.review':'请求人工审核',
   'ui.control':'操作界面控件'
 };
