@@ -130,6 +130,16 @@ def test_growth_api_writes_real_postgres_and_separates_external_sends(monkeypatc
         assert impression.status_code == 201, impression.text
         assert client.get("/api/growth/personalization/metrics").json()["confirmed_exposures"] >= 1
 
+        profile_response = client.get(f"/api/growth/customers/{customer}")
+        assert profile_response.status_code == 200
+        profile = profile_response.json()
+        assert any(row["journey_id"] == journey for row in profile["jobs"])
+        assert any(row["experiment_id"] == exp for row in profile["exposures"])
+        assert any(row["request_id"] == prefix + "_decision" for row in profile["decisions"])
+        assert any(row["request_id"] == prefix + "_decision" for row in profile["personalization_exposures"])
+        for kind in ("events", "deliveries", "jobs", "exposures", "decisions", "personalization_exposures"):
+            assert all(row["customer_id"] == customer for row in profile[kind])
+
         audit = client.get("/api/growth/personalization/offline-evidence")
         assert audit.status_code == 200
         assert audit.json()["status"] == "insufficient_evidence"
