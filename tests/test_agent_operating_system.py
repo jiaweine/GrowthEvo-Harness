@@ -529,3 +529,39 @@ def test_live_api_executes_real_model_tool_loop(monkeypatch):
         assert analysis.json()["candidate_created"] is False
         assert analysis.json()["candidate_count"] == 0
         assert analysis.json()["evaluation_required"] is True
+
+
+def test_agent_growth_tools_are_optional_and_return_only_fixed_aggregate_fields():
+    state = ReferenceProductState()
+    default = make_tools(state)
+    assert "growth.audience_insights" not in default.registry.names()
+    calls = []
+
+    def reader(segment, origin):
+        calls.append((segment, origin))
+        return {"status": "ok", "cohort_size_band": [20, 29],
+                "metrics": {"active_7d": [40, 50], "authorized": ["private-id", 50],
+                            "purchase_90d": None},
+                "customer_id": "private-customer", "attributes": {"email": "private@example.com"}}
+
+    tools = GrowthTools(readers=default.readers, product_state=state, audience_reader=reader)
+    model = FakeModel(step("growth.feature_catalog"),
+                      step("growth.audience_insights", {"segment_id": "saved_segment", "origin": "observed"}),
+                      finish("Observed audience bands"))
+    result = run(GrowthOperator(model, tools, AgentTraceStore()))
+    assert result["status"] == "completed"
+    assert calls == [("saved_segment", "observed")]
+    feedback = json.loads(model.inputs[-1]["previous_steps"][-1]["feedback"])
+    assert feedback["metrics"]["active_7d"] == [40, 50]
+    assert feedback["metrics"]["authorized"] is None
+    assert "private" not in json.dumps(feedback)
+    assert feedback["causal_claim"] is False
+    assert all(row["effect"] == "read" for row in result["steps"])
+    with pytest.raises(ValueError):
+        tools.execute("growth.audience_insights", {"segment_id": None, "origin": "all"},
+                      allow_drafts=False, observed=False)
+    with pytest.raises(ValueError):
+        tools.execute("growth.audience_insights", {"segment_id": None, "origin": "observed",
+                      "customer_id": "private-customer"}, allow_drafts=False, observed=False)
+    assert tools.execute("page.navigate", {"route": "customers"},
+                         allow_drafts=False, observed=False)[1]["navigation"] == "customers"

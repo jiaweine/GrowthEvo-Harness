@@ -20,6 +20,7 @@ class CustomerInput(RequestModel):
 
 
 class CustomerUpdate(RequestModel):
+    expected_revision: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     attributes: dict[str, str | int | float | bool] | None = Field(
         default=None, max_length=32,
     )
@@ -32,15 +33,59 @@ class CustomerUpdate(RequestModel):
         return self
 
 
+class BehaviorRule(RequestModel):
+    event_name: str = Field(min_length=2, max_length=80, pattern=r"^[a-zA-Z][a-zA-Z0-9_]*$")
+    window_days: int = Field(ge=1, le=90)
+    operator: Literal["at_least", "at_most"]
+    count: int = Field(ge=0, le=2000)
+
+
+class ValueRule(RequestModel):
+    metric: Literal["recency_days", "purchase_events_90d", "recorded_amount_90d"]
+    operator: Literal["at_least", "at_most"]
+    threshold: float = Field(ge=0, le=1000000000000000, allow_inf_nan=False)
+    currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
+
+    @model_validator(mode="after")
+    def validate_metric(self) -> "ValueRule":
+        if self.metric == "recorded_amount_90d":
+            if self.currency is None:
+                raise ValueError("monetary rule requires explicit currency")
+        elif self.currency is not None or not self.threshold.is_integer():
+            raise ValueError("nonmonetary rules require whole numbers and no currency")
+        return self
+
+
 class SegmentInput(RequestModel):
     segment_id: str = Field(pattern=KEY_PATTERN)
     name: str = Field(min_length=2, max_length=120)
-    equals: dict[str, str | int | float | bool] = Field(min_length=1, max_length=12)
+    equals: dict[str, str | int | float | bool] = Field(default_factory=dict, max_length=12)
+    behavior: BehaviorRule | None = None
+    value_rule: ValueRule | None = None
+
+    @model_validator(mode="after")
+    def require_rule(self) -> "SegmentInput":
+        if not self.equals and self.behavior is None and self.value_rule is None:
+            raise ValueError("at least one attribute, behavior or value rule is required")
+        return self
 
 
 class EventInput(RequestModel):
     event_id: str = Field(pattern=KEY_PATTERN)
     customer_id: str = Field(pattern=KEY_PATTERN)
+    name: str = Field(min_length=2, max_length=80, pattern=r"^[a-zA-Z][a-zA-Z0-9_]*$")
+    occurred_at: AwareDatetime | None = None
+    properties: dict[str, str | int | float | bool] = Field(default_factory=dict, max_length=32)
+
+
+class IdentityInput(RequestModel):
+    namespace: str = Field(pattern=r"^[a-z][a-z0-9_-]{1,39}$")
+    # Opaque application identifier, not an email, telephone number or credential.
+    external_id: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}$")
+
+
+class IdentityEventInput(IdentityInput):
+    event_id: str = Field(pattern=KEY_PATTERN)
     name: str = Field(min_length=2, max_length=80, pattern=r"^[a-zA-Z][a-zA-Z0-9_]*$")
     occurred_at: AwareDatetime | None = None
     properties: dict[str, str | int | float | bool] = Field(default_factory=dict, max_length=32)
@@ -132,3 +177,32 @@ class PersonalizationInput(RequestModel):
 
 class PersonalizationExposureInput(RequestModel):
     surface: str = Field(min_length=2, max_length=100)
+
+
+class ShadowVersionInput(RequestModel):
+    version_id: str = Field(pattern=KEY_PATTERN)
+    target_action_id: Literal["free_shipping", "coupon_10", "push_reminder", "email_guide"]
+    placement: str = Field(min_length=2, max_length=100)
+    synthetic: StrictBool = False
+
+
+class ShadowReviewInput(RequestModel):
+    action: Literal["acknowledge", "reject", "withdraw"]
+    reason: str = Field(min_length=5, max_length=1000)
+    expected_revision: int = Field(ge=0, le=2, strict=True)
+
+
+class ShadowComparisonInput(RequestModel):
+    comparison_id: str = Field(pattern=KEY_PATTERN)
+    champion_version: str = Field(pattern=KEY_PATTERN)
+    challenger_version: str = Field(pattern=KEY_PATTERN)
+
+
+class GrowthEvolutionAnalyzeInput(RequestModel):
+    comparison_id: str = Field(pattern=KEY_PATTERN)
+
+
+class GrowthEvolutionReviewInput(RequestModel):
+    action: Literal["accept_for_investigation", "dismiss"]
+    reason: str = Field(min_length=5, max_length=1000)
+    expected_revision: int = Field(ge=0, le=1, strict=True)

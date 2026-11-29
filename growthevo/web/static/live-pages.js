@@ -140,6 +140,88 @@ function evolutionCandidateSummary(item){
   const preferenceNames={none:'无',opportunities:'增长机会',evidence:'证据中心',campaigns:'活动'};
   return '操作步数 '+(Number.isFinite(step)?step:'—')+' · 优先读取 '+(preferenceNames[preference]||'其他受控模块');
 }
+const GROWTH_EVOLUTION_FINDINGS={
+  outcome_provenance:'结果事件缺少入库时间',weak_overlap:'动作概率支持不足',
+  missing_features:'缺少决策时特征',late_outcomes:'存在迟到的结果事件',
+  sample_support:'样本或有效样本量不足',disagreement_support:'策略分歧样本支持不足',
+  unfavorable_diagnostic:'候选诊断差不利',uncertain_diagnostic:'诊断区间跨越零',
+  positive_diagnostic_unverified:'正向诊断仍未获独立验证',higher_nominal_cost:'候选名义成本较高',
+  unresolved_evidence:'证据仍待核验'
+};
+const GROWTH_EVOLUTION_STEPS={
+  repair_event_ingestion_provenance:'修复并核查事件入库来源',
+  design_supported_randomized_logging:'设计有共同支持的随机分配记录',
+  audit_predecision_feature_capture:'审计决策时特征记录',
+  audit_outcome_latency:'审计结果事件延迟',
+  plan_power_and_collect_new_units:'制定功效计划并收集新观察单位',
+  design_new_comparison_with_disagreement_support:'设计具备足够分歧样本的新比较',
+  reconsider_candidate_rules:'重新审视候选规则',
+  plan_independent_validation:'规划独立验证',
+  independent_validation_and_safety_review:'独立验证及安全审查',
+  validate_real_cost_and_incremental_value:'验证真实成本和增量价值',
+  independent_evidence_review:'独立审查证据'
+};
+function growthEvolutionPanel(){
+  return '<section class="card surface-card evo-policy-card"><div class="surface-title"><div><h2>增长策略改进</h2><p>从已冻结的业务策略比较提取诊断与后续调查建议；独立于智能体操作策略，不自动修改策略。</p></div></div>'+
+    '<form id="growth-evolution-analyze"><div class="field"><label for="growth-evolution-source">已完成的比较 ID</label><input id="growth-evolution-source" name="comparison_id" required minlength="2" maxlength="80" placeholder="输入已冻结的比较 ID"></div>'+
+    '<div class="evo-action-row"><button class="primary" type="submit">分析比较报告</button><button class="secondary" type="button" id="growth-evolution-list">读取改进候选</button><button class="secondary" type="button" id="growth-evolution-open">查看策略比较</button></div></form>'+
+    '<p role="status" id="growth-evolution-status" class="evo-policy-note">仅接受实际业务报告，不使用演示数据。人工记录调查或驳回，不授予发布权限。</p>'+
+    '<div id="growth-evolution-results"></div><div id="growth-evolution-detail"></div></section>';
+}
+function growthEvolutionRecordMarkup(row){
+  const p=row.proposal;
+  const labels={pending_review:'待人工处理',investigation_requested:'已记录调查',dismissed:'已驳回'};
+  return '<article class="card evo-card"><div class="evo-head"><div><strong>'+esc(row.candidate_id)+'</strong><p class="evo-source">来源比较：'+esc(p.source_comparison_id)+'</p></div><span class="soft-badge">'+esc(labels[row.status]||row.status)+'</span></div>'+
+    '<div class="evo-problem"><strong>诊断与后续建议</strong>'+p.findings.map(f=>'<p>'+esc(GROWTH_EVOLUTION_FINDINGS[f.code]||f.code)+' · '+esc(GROWTH_EVOLUTION_STEPS[f.next_step]||f.next_step)+'</p>').join('')+
+    '<p>样本：'+esc(p.eligible_units)+' · 动作：'+esc(p.target_action_id)+' · 展示位置：'+esc(p.placement)+'</p><p>来源报告摘要：<code>'+esc(p.source_report_digest)+'</code></p><p>建议摘要：<code>'+esc(row.proposal_digest)+'</code></p></div>'+
+    '<strong>处理历史</strong>'+row.history.map(h=>'<p>'+esc(({analyzed:'生成建议',accept_for_investigation:'记录调查',dismiss:'驳回'})[h.action]||h.action)+' · '+esc(h.at)+' · '+esc(h.reason||'—')+'</p>').join('')+
+    (row.status==='pending_review'?'<form id="growth-evolution-review" data-candidate-id="'+esc(row.candidate_id)+'" data-revision="'+esc(row.revision)+'"><div class="field"><label>处理方式<select name="action"><option value="accept_for_investigation">记录调查请求</option><option value="dismiss">驳回建议</option></select></label></div><div class="field"><label>理由<textarea name="reason" required minlength="5" maxlength="1000" rows="3"></textarea></label></div><label><input name="confirmed" type="checkbox" required> 我确认仅记录处理，不启用或修改策略</label><div class="evo-action-row"><button type="submit" class="secondary">保存处理记录</button></div></form>':'')+
+    '<p class="evo-policy-note">必须独立验证 · 禁止自动发布 · 非因果结论</p></article>';
+}
+function bindGrowthEvolutionPanel(){
+  const panel=$('#growth-evolution-analyze'), status=$('#growth-evolution-status'), list=$('#growth-evolution-results'), detail=$('#growth-evolution-detail');
+  if(!panel||!status||!list||!detail)return;
+  let epoch=0;
+  const alive=()=>panel.isConnected&&state.route==='evolution';
+  const errorText=error=>'操作失败：'+(error?.message||String(error));
+  const display=row=>{
+    if(!alive())return;
+    detail.innerHTML=growthEvolutionRecordMarkup(row);
+    const review=$('#growth-evolution-review',detail);
+    if(review)review.onsubmit=async e=>{
+      e.preventDefault();const button=$('button[type=submit]',review);if(button.disabled)return;
+      const data=new FormData(review);if(!data.get('confirmed'))return;
+      button.disabled=true;const current=++epoch;
+      try{
+        const updated=await api('/api/growth/evolution/candidates/'+encodeURIComponent(review.dataset.candidateId)+'/review',{method:'POST',body:JSON.stringify({action:data.get('action'),reason:String(data.get('reason')).trim(),expected_revision:Number(review.dataset.revision)})});
+        if(alive()&&current===epoch){display(updated);status.textContent='处理已保存；尚未发布策略。';list.innerHTML='';}
+      }catch(error){if(alive()&&current===epoch)status.textContent=errorText(error)}
+      finally{button.disabled=false}
+    };
+  };
+  panel.onsubmit=async e=>{
+    e.preventDefault();const button=$('button[type=submit]',panel);if(button.disabled)return;
+    const id=String(new FormData(panel).get('comparison_id')).trim();
+    const current=++epoch;button.disabled=true;
+    try{const row=await api('/api/growth/evolution/analyze',{method:'POST',body:JSON.stringify({comparison_id:id})});if(alive()&&current===epoch){display(row);status.textContent='已读取或登记证据绑定的改进建议。';list.innerHTML='';}}
+    catch(error){if(alive()&&current===epoch)status.textContent=errorText(error)}
+    finally{button.disabled=false}
+  };
+  $('#growth-evolution-open').onclick=()=>{growthSelectedTab='feedback';go('growthOps')};
+  $('#growth-evolution-list').onclick=async e=>{
+    const button=e.currentTarget;if(button.disabled)return;button.disabled=true;const current=++epoch;
+    try{
+      const page=await api('/api/growth/evolution/candidates?limit=20');
+      if(!alive()||current!==epoch)return;
+      status.textContent='已登记 '+page.total+' 条真实改进建议，显示最近 20 条。';
+      list.innerHTML=page.items.length?page.items.map(r=>'<button type="button" class="secondary" data-growth-evolution-id="'+esc(r.candidate_id)+'">'+esc(r.candidate_id)+' · '+esc(r.status)+'</button>').join(''):'<p>暂无增长策略改进建议。</p>';
+      $$('[data-growth-evolution-id]',list).forEach(b=>b.onclick=async()=>{
+        const seq=++epoch;try{const row=await api('/api/growth/evolution/candidates/'+encodeURIComponent(b.dataset.growthEvolutionId));if(alive()&&seq===epoch)display(row)}catch(error){if(alive()&&seq===epoch)status.textContent=errorText(error)}
+      });
+    }catch(error){if(alive()&&current===epoch)status.textContent=errorText(error)}
+    finally{button.disabled=false}
+  };
+}
 evolution=async function liveEvolution(){
   if(useDemo)return fixtureEvolutionPage();
   const [raw,policy,readiness]=await Promise.all([
@@ -188,8 +270,9 @@ evolution=async function liveEvolution(){
   $('#view').innerHTML=head('自进化中心','查看智能体的真实运行、改进候选与验证进展。')
     +sectionNav(RUNTIME_NAV,'evolution')+policyCard+action
     +(items.length?'<div class="evolution-list">'+cards+'</div>'
-      :emptyState('尚无真实改进候选','需要积累足够的智能体执行轨迹，并发现可改进的模式。'));
+      :emptyState('尚无真实改进候选','需要积累足够的智能体执行轨迹，并发现可改进的模式。'))+growthEvolutionPanel();
   bindProductActions();
+  bindGrowthEvolutionPanel();
   $('#evolution-refresh').onclick=()=>evolution();
   $$('[data-evaluate-candidate]').forEach(button=>button.onclick=async()=>{
     button.disabled=true;
@@ -352,7 +435,7 @@ dataCenter=async function liveDataCenter(){
  const rows=Array.isArray(values[1])?values[1]:[];
  const persistence=runtime.persistence||{};
  const body=rows.map(item=>'<tr><td><code>'+esc(liveText(item.decision_id))+'</code></td><td>'+esc(liveText(item.placement))+'</td><td>'+esc(liveText(item.action_id))+'</td><td>'+esc(liveNumber(item.propensity)===null?'—':Number(item.propensity).toFixed(4))+'</td><td>'+esc(liveText(item.policy_id))+'</td><td>'+esc(liveText(item.evidence_tier))+'</td></tr>').join('');
- $('#view').innerHTML=head('数据中心','当前运行时的数据边界、持久化后端与最近决策记录。')
+ $('#view').innerHTML=head('数据中心','当前运行时的数据边界、持久化后端与最近决策记录。','<button class="primary" type="button" data-go="customers">用户画像 ↗</button>')
   +'<div class="stat-strip">'
   +'<div class="stat-box"><span>数据模式</span><strong>'+esc(liveText(runtime.data_mode))+'</strong><em>当前运行状态</em></div>'
   +'<div class="stat-box"><span>持久化</span><strong>'+esc(liveText(persistence.backend))+'</strong><em>'+(persistence.active?'已激活':'未激活')+'</em></div>'

@@ -146,3 +146,24 @@ growthevo-web
 ```
 
 For deployment details and production gates, see `docs/deployment_architecture.md`. For load/soak methodology, see `docs/performance_testing.md`.
+
+
+## PostgreSQL growth operations workbench
+
+The **数据驱动运营** workspace (route `#growthOps`) requires a configured PostgreSQL-backed API. It never replaces an unavailable database with demo fixtures.
+
+| Workflow | API |
+|---|---|
+| Create customer, merge attributes, change consent, inspect profile | POST /api/growth/customers; POST /api/growth/customers/{id}/update; GET /api/growth/customers/{id} |
+| Define and preview an equality-based segment | POST /api/growth/segments; GET /api/growth/segments/{id}/preview |
+| Create creative and offer | POST /api/growth/creatives; POST /api/growth/offers |
+| Compose 1–8 journey steps, activate and stop | POST /api/growth/journeys; POST /api/growth/journeys/{id}/activate; POST /api/growth/journeys/{id}/stop |
+| Record an event, process due jobs, inspect queue | POST /api/growth/events; POST /api/growth/journeys/process; GET /api/growth/journeys/jobs |
+| Create a two-arm experiment, read report | POST /api/growth/experiments; GET /api/growth/experiments/{id}/report |
+| Inspect offline policy evidence | GET /api/growth/personalization/offline-evidence |
+
+Creation forms refresh from the backend after successful writes. Customer attributes and segment predicates accept scalar JSON. Journey creative selection determines the channel; synthetic creatives and offers cannot be selected for a business journey. Marketing consent defaults to false. The personalization budget and frequency defaults are zero, and exposure confirmation requires the operator to select the decision and explicitly attest to an actual exposure. An operator assertion is not an independent provider receipt.
+
+The UI intentionally does not expose privileged delivery-submission or receipt credentials. Queued tasks are not delivered messages. Experiment reports are observational, and offline evidence cannot override the established promotion authority. Experiment creation currently supports two arms; the API supports more. No delete or edit API is invented for immutable entities. The mobile companion remains a separate limited surface.
+
+Browser acceptance is wired into Product Persistence CI: create a customer, segment, creative, offer, journey and experiment through forms; activate, ingest an event, process a task, verify persisted queued status, stop the journey and verify suppression; revoke consent and verify the persisted profile.

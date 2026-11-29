@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 import json
+from math import fsum, isfinite, sqrt
 from typing import Any
 
 from .decisioning import ACTION_REGISTRY
@@ -19,6 +20,10 @@ UTC = timezone.utc
 OBSERVATION_WINDOW = timedelta(days=7)
 MIN_MATURED_PER_ARM = 20
 CONTROL_FLOOR = 0.35
+CONTRAST_MIN_UNITS = 40
+CONTRAST_MIN_ARM = 10
+CONTRAST_MIN_PROPENSITY = 0.05
+FEATURE_STRATA = frozenset({"all", "no_purchase_90d", "single_purchase_90d", "repeat_purchase_90d"})
 
 
 def _hash_fraction(value: str) -> float:
@@ -100,6 +105,16 @@ class ContextualPersonalizer:
             cohort = str(customer.get("attributes", {}).get("lifecycle", "unknown"))[:60]
             synthetic = bool(customer.get("synthetic", False))
             now = datetime.now(UTC)
+            # Freeze a small predecision feature stratum; never recompute from
+            # later outcomes during subgroup evaluation.
+            from .growth_ops import _feature_snapshot
+            snapshot = _feature_snapshot(customer, tx.for_customer("events", customer["customer_id"]), now)
+            frequency = snapshot["value_features"]["purchase_events_90d"]
+            feature_context = {
+                "version": snapshot["feature_version"], "as_of": snapshot["as_of"],
+                "purchase_stratum": ("no_purchase_90d" if frequency == 0 else
+                                     "single_purchase_90d" if frequency == 1 else "repeat_purchase_90d"),
+            }
             observed = self._empirical_rates(tx, cohort, eligible, synthetic, now)
             treatment = [action for action in eligible if action != "NO_TREATMENT"]
             ready = bool(treatment) and all(
@@ -140,6 +155,11 @@ class ContextualPersonalizer:
                 "customer_id": data["customer_id"],
                 "request_id": key, "request_fingerprint": fingerprint,
                 "placement": data["placement"], "cohort": cohort,
+                "feature_context": feature_context,
+                "eligible_action_ids": eligible,
+                "constraint_snapshot": {"consent": bool(data["consent_state"] and customer["consent"]),
+                                        "budget_remaining": data["budget_remaining"],
+                                        "frequency_remaining": data["frequency_remaining"]},
                 "action_id": chosen, "action_distribution": distribution,
                 "propensity": distribution[chosen],
                 "policy_id": "contextual_observational_policy",
@@ -281,6 +301,127 @@ class ContextualPersonalizer:
                 "effective_sample_size": estimate.effective_sample_size,
                 "effective_sample_ratio": estimate.effective_sample_ratio,
                 "support_coverage": estimate.support_coverage,
+            })
+
+        return self.store.run(self.scope, evaluate)
+
+    def contrast_evidence(self, target_action_id: str, placement: str, *,
+                          stratum: str = "all", synthetic: bool = False) -> dict[str, Any]:
+        """Paired IPS contrast versus no treatment on first confirmed exposures.
+
+        Diagnostic only: confirmation selection, overlapping interventions and
+        assignment integrity still require independent causal validation.
+        """
+        if target_action_id not in ACTION_REGISTRY or target_action_id == "NO_TREATMENT":
+            raise GrowthConflict("contrast requires a registered treatment action")
+        if stratum not in FEATURE_STRATA or not 2 <= len(placement) <= 100:
+            raise ValueError("invalid contrast scope")
+
+        def evaluate(tx: Any) -> dict[str, Any]:
+            now = datetime.now(UTC)
+            decisions = {d["request_id"]: d for d in tx.all("personalizations")}
+            purchases: dict[str, list[datetime]] = {}
+            for event in tx.all("events"):
+                if event["name"] == "purchase" and bool(event.get("synthetic")) == synthetic:
+                    purchases.setdefault(event["customer_id"], []).append(datetime.fromisoformat(event["occurred_at"]))
+            exposures = sorted(
+                (row for row in tx.all("personalization_exposures")
+                 if bool(row.get("synthetic")) == synthetic),
+                key=lambda row: (datetime.fromisoformat(row["occurred_at"]), row["request_id"]),
+            )
+            seen: set[str] = set()
+            target_weights, control_weights, differences = [], [], []
+            target_terms, control_terms = [], []
+            immature = unsupported = weak_overlap = missing_context = 0
+            for exposure in exposures:
+                decision = decisions.get(exposure["request_id"])
+                if (decision is None or decision["decision_id"] != exposure["decision_id"]
+                        or decision["customer_id"] != exposure["customer_id"]
+                        or decision["action_id"] != exposure["action_id"]
+                        or bool(decision.get("synthetic")) != synthetic
+                        or decision.get("placement") != exposure.get("surface")):
+                    raise GrowthConflict("exposure and logged policy evidence disagree")
+                if decision["placement"] != placement:
+                    continue
+                customer_id = exposure["customer_id"]
+                if customer_id in seen:
+                    continue
+                seen.add(customer_id)
+                start = datetime.fromisoformat(exposure["occurred_at"])
+                created = datetime.fromisoformat(decision["created_at"])
+                if not created <= start <= created + timedelta(minutes=15):
+                    raise GrowthConflict("invalid decision-to-exposure chronology")
+                if start + OBSERVATION_WINDOW > now:
+                    immature += 1
+                    continue
+                if stratum != "all":
+                    context = decision.get("feature_context")
+                    if (not isinstance(context, dict) or context.get("version") != "observed-v1"
+                            or context.get("purchase_stratum") not in FEATURE_STRATA - {"all"}
+                            or not context.get("as_of")):
+                        missing_context += 1
+                        continue
+                    if datetime.fromisoformat(context["as_of"]) > created:
+                        raise GrowthConflict("feature context postdates decision")
+                    if context["purchase_stratum"] != stratum:
+                        continue
+                distribution = decision["action_distribution"]
+                action = decision["action_id"]
+                propensity = decision["propensity"]
+                if (not isinstance(distribution, dict) or not distribution
+                        or any(a not in ACTION_REGISTRY or type(p) not in (int, float)
+                               or not isfinite(p) or not 0 <= p <= 1 for a, p in distribution.items())
+                        or abs(fsum(distribution.values()) - 1) > 1e-9
+                        or type(propensity) not in (int, float) or not 0 < propensity <= 1
+                        or propensity != distribution.get(action)):
+                    raise GrowthConflict("invalid logged action distribution")
+                p_t = distribution.get(target_action_id, 0)
+                p_c = distribution.get("NO_TREATMENT", 0)
+                if min(p_t, p_c) <= 0:
+                    unsupported += 1
+                    continue
+                if min(p_t, p_c) < CONTRAST_MIN_PROPENSITY:
+                    weak_overlap += 1
+                    continue
+                reward = float(any(start <= at <= start + OBSERVATION_WINDOW
+                                   for at in purchases.get(customer_id, ())))
+                w_t = 1 / p_t if action == target_action_id else 0.0
+                w_c = 1 / p_c if action == "NO_TREATMENT" else 0.0
+                target_weights.append(w_t)
+                control_weights.append(w_c)
+                target_terms.append(w_t * reward)
+                control_terms.append(w_c * reward)
+                differences.append((w_t - w_c) * reward)
+            n = len(differences)
+            def ess(weights: list[float]) -> float:
+                denominator = fsum(w*w for w in weights)
+                return fsum(weights)**2 / denominator if denominator else 0.0
+            target_ess, control_ess = ess(target_weights), ess(control_weights)
+            target_n = sum(w > 0 for w in target_weights)
+            control_n = sum(w > 0 for w in control_weights)
+            result = {
+                "target_action_id": target_action_id, "control_action_id": "NO_TREATMENT",
+                "placement": placement, "stratum": stratum,
+                "source": "synthetic" if synthetic else "observed", "as_of": now.isoformat(),
+                "method": "paired_ips_contrast", "observation_window_days": 7,
+                "matured_supported_units": n, "target_units": target_n, "control_units": control_n,
+                "target_ess": target_ess, "control_ess": control_ess,
+                "immature_units": immature, "unsupported_units": unsupported,
+                "weak_overlap_units": weak_overlap, "missing_feature_context_units": missing_context,
+                "causal_claim": False, "promotion_allowed": False,
+                "note": "Confirmed-exposure diagnostic; not an audited causal or individual uplift estimate.",
+            }
+            if unsupported or weak_overlap:
+                return dict(result, status="insufficient_overlap", estimate=None)
+            if n < CONTRAST_MIN_UNITS or min(target_n, control_n, target_ess, control_ess) < CONTRAST_MIN_ARM:
+                return dict(result, status="insufficient_evidence", estimate=None)
+            delta = fsum(differences) / n
+            se = sqrt(fsum((term - delta)**2 for term in differences) / (n - 1) / n)
+            # Unclipped normal approximation: IPS terms are not bounded by one.
+            return dict(result, status="diagnostic_only", estimate={
+                "target_ips_rate": fsum(target_terms) / n, "control_ips_rate": fsum(control_terms) / n,
+                "difference_pp": 100 * delta, "standard_error_pp": 100 * se,
+                "approximate_95_interval_pp": [100 * (delta - 1.96 * se), 100 * (delta + 1.96 * se)],
             })
 
         return self.store.run(self.scope, evaluate)

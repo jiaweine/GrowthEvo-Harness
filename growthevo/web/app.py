@@ -274,6 +274,13 @@ def create_app() -> Any:
     def execution_context(scope: str):
         traces = RunJournal(agent_backend, scope)
         authority = DurableEvolutionAuthority(agent_backend, scope)
+        def audience_reader(segment_id: str | None, origin: str) -> dict[str, Any]:
+            if growth_store is None:
+                raise ValueError("growth persistence unavailable")
+            if settings.synthetic_data:
+                growth_store.ensure_demo(scope)
+            return GrowthOperations(growth_store, scope).audience_insights(segment_id, origin)
+
         tools = GrowthTools(
             readers={
                 "dashboard": lambda: build_dashboard_payload(product_state),
@@ -287,6 +294,7 @@ def create_app() -> Any:
                 "harness": lambda: traces.recent(20),
                 "evolution": authority.candidates,
             }, product_state=product_state,
+            audience_reader=audience_reader if growth_store is not None else None,
         )
         operator = RecoverableOperator(llm_pool, tools, traces, authority, journal=traces) if llm_pool else None
         return traces, authority, tools, operator
@@ -806,8 +814,9 @@ def create_app() -> Any:
 
 
     @app.get("/api/agent/tools", tags=["agent"])
-    def agent_tools() -> list[dict[str, str]]:
-        return operator_tools.describe()
+    def agent_tools(authorization: str | None = Header(default=None)) -> list[dict[str, str]]:
+        _, _, tools, _ = authorized_execution(authorization)
+        return tools.describe()
 
     @app.post("/api/agent/run", tags=["agent"])
     async def operate(request: AgentRunRequest, authorization: str | None = Header(default=None)) -> dict[str, Any]:

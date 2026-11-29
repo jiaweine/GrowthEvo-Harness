@@ -7,8 +7,10 @@ Channel actions create *intent* records; they do not claim external delivery.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation, localcontext
 from hashlib import sha256
 import json
+import re
 from typing import Any
 
 from .growth_store import GrowthConflict, GrowthMissing, GrowthStore
@@ -32,8 +34,153 @@ def _require(tx: Any, kind: str, key: str) -> dict[str, Any]:
     return value
 
 
-def _matches(customer: dict[str, Any], segment: dict[str, Any]) -> bool:
-    return all(customer["attributes"].get(k) == v for k, v in segment["equals"].items())
+def _customer_revision(customer: dict[str, Any]) -> str:
+    return sha256(json.dumps(customer, sort_keys=True, separators=(",", ":"),
+                             ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def _observed_events(customer: dict[str, Any], events: list[dict[str, Any]],
+                     now: datetime) -> list[tuple[datetime, str]]:
+    return [(at, e["name"]) for e in events
+            if bool(e.get("synthetic")) == bool(customer.get("synthetic"))
+            and (at := datetime.fromisoformat(e["occurred_at"])) <= now]
+
+
+def _value_features(customer: dict[str, Any], events: list[dict[str, Any]],
+                    now: datetime) -> dict[str, Any]:
+    """Descriptive RFM signals from recorded purchase events, not a revenue ledger."""
+    purchases = [(at, e) for e in events if e["name"] == "purchase"
+                 and bool(e.get("synthetic")) == bool(customer.get("synthetic"))
+                 and (at := datetime.fromisoformat(e["occurred_at"])) <= now]
+    latest = max((at for at, _ in purchases), default=None)
+    recent = [e for at, e in purchases if at >= now - timedelta(days=90)]
+    amounts: dict[str, Decimal] = {}
+    valid = 0
+    # Only explicit nonnegative numeric amounts and explicit uppercase currency
+    # codes count. Do not guess currency or silently treat missing as zero.
+    with localcontext() as ctx:
+        ctx.prec = 40
+        for event in recent:
+            properties = event.get("properties") or {}
+            raw, currency = properties.get("amount"), properties.get("currency")
+            if type(raw) not in (int, float) or not isinstance(currency, str):
+                continue
+            if re.fullmatch(r"[A-Z]{3}", currency) is None:
+                continue
+            try:
+                amount = Decimal(str(raw))
+            except (InvalidOperation, ValueError):
+                continue
+            if not amount.is_finite() or not 0 <= amount <= Decimal("1000000000000"):
+                continue
+            # Bound input precision, not currency-specific rounding.
+            if amount.as_tuple().exponent < -6:
+                continue
+            amounts[currency] = amounts.get(currency, Decimal(0)) + amount
+            valid += 1
+    if latest is None:
+        stage = "no_recorded_purchase"
+    elif not recent:
+        stage = "no_purchase_90d"
+    elif len(recent) == 1:
+        stage = "single_purchase_90d"
+    else:
+        stage = "repeat_purchase_90d"
+    return {
+        "as_of": _iso(now), "window_days": 90,
+        "source": "synthetic" if customer.get("synthetic") else "observed",
+        "causal_claim": False,
+        "lifecycle": stage,
+        "last_purchase_at": _iso(latest) if latest else None,
+        "recency_days": (now - latest).days if latest else None,
+        "purchase_events_90d": len(recent),
+        "amount_records_90d": valid,
+        "missing_amount_records_90d": len(recent) - valid,
+        "amount_status": ("no_purchase" if not recent else "complete" if valid == len(recent)
+                          else "partial" if valid else "unavailable"),
+        "recorded_amounts_90d": [
+            {"currency": currency, "amount": format(amount, "f")}
+            for currency, amount in sorted(amounts.items())
+        ],
+    }
+
+
+def _feature_snapshot(customer: dict[str, Any], events: list[dict[str, Any]],
+                      now: datetime) -> dict[str, Any]:
+    # These features describe recorded behavior, never model predictions.
+    observed = _observed_events(customer, events, now)
+    last = max((at for at, _ in observed), default=None)
+    recent = [(at, name) for at, name in observed if at >= now - timedelta(days=30)]
+    features = {
+        "as_of": _iso(now),
+        "source": "synthetic" if customer.get("synthetic") else "observed",
+        "causal_claim": False,
+        "last_event_at": _iso(last) if last else None,
+        "events_7d": sum(at >= now - timedelta(days=7) for at, _ in recent),
+        "events_30d": len(recent),
+        "purchase_events_30d": sum(name == "purchase" for _, name in recent),
+    }
+    tags = []
+    if last is None:
+        tags.append("no_recorded_activity")
+    elif last >= now - timedelta(days=7):
+        tags.append("active_7d")
+    elif last < now - timedelta(days=30):
+        tags.append("inactive_30d")
+    if features["purchase_events_30d"]:
+        tags.append("purchased_30d")
+    return {
+        "feature_version": "observed-v1",
+        "customer_id": customer["customer_id"],
+        "as_of": _iso(now),
+        "source": features["source"],
+        "behavior_features": features,
+        "behavior_tags": tags,
+        "value_features": _value_features(customer, events, now),
+    }
+
+
+def _identity_key(scope: str, namespace: str, external_id: str) -> str:
+    return sha256(json.dumps([scope, namespace, external_id], separators=(",", ":"),
+                             ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def _matches(tx: Any, customer: dict[str, Any], segment: dict[str, Any], *,
+             now: datetime | None = None,
+             events: list[dict[str, Any]] | None = None) -> bool:
+    if not all(customer["attributes"].get(k) == v for k, v in segment["equals"].items()):
+        return False
+    rule = segment.get("behavior")
+    value_rule = segment.get("value_rule")
+    if rule is None and value_rule is None:
+        return True
+    now = now or _now()
+    if events is None:
+        events = tx.for_customer("events", customer["customer_id"])
+    if rule is not None:
+        since = now - timedelta(days=rule["window_days"])
+        count = sum(at >= since and name == rule["event_name"]
+                    for at, name in _observed_events(customer, events, now))
+        matches = count >= rule["count"] if rule["operator"] == "at_least" else count <= rule["count"]
+        if not matches:
+            return False
+    if value_rule is None:
+        return True
+    value = _value_features(customer, events, now)
+    metric = value_rule["metric"]
+    if metric == "recorded_amount_90d":
+        # Missing data cannot establish a monetary threshold, even for at_most.
+        if value["amount_status"] != "complete":
+            return False
+        amount = next((row["amount"] for row in value["recorded_amounts_90d"]
+                       if row["currency"] == value_rule["currency"]), None)
+        actual = Decimal(amount) if amount is not None else None
+    else:
+        actual = value[metric]
+    if actual is None:
+        return False
+    threshold = Decimal(str(value_rule["threshold"]))
+    return actual >= threshold if value_rule["operator"] == "at_least" else actual <= threshold
 
 
 def _journey_block_reason(tx: Any, customer: dict[str, Any],
@@ -46,7 +193,7 @@ def _journey_block_reason(tx: Any, customer: dict[str, Any],
     if bool(customer.get("synthetic")) != bool(journey.get("synthetic")):
         return "customer and journey have different data origins"
     segment_id = journey["segment_id"]
-    if segment_id and not _matches(customer, _require(tx, "segments", segment_id)):
+    if segment_id and not _matches(tx, customer, _require(tx, "segments", segment_id)):
         return "customer no longer matches journey segment"
     return None
 
@@ -68,6 +215,13 @@ class GrowthOperations:
             raise ValueError("unsupported collection")
         return self._read(lambda tx: tx.all(kind))
 
+    def customer_directory(self, *, query: str = "", origin: str = "all",
+                           consent: bool | None = None, offset: int = 0,
+                           limit: int = 12) -> dict[str, Any]:
+        return self._read(lambda tx: tx.customer_directory(
+            query=query, origin=origin, consent=consent, offset=offset, limit=limit,
+        ))
+
     def create(self, kind: str, key: str, data: dict[str, Any]) -> dict[str, Any]:
         if kind not in {"customers", "segments", "offers", "creatives"}:
             raise ValueError("unsupported resource")
@@ -81,6 +235,9 @@ class GrowthOperations:
     def update_customer(self, customer_id: str, change: dict[str, Any]) -> dict[str, Any]:
         def update(tx: Any) -> dict[str, Any]:
             customer = _require(tx, "customers", customer_id)
+            expected = change.get("expected_revision")
+            if expected is not None and expected != _customer_revision(customer):
+                raise GrowthConflict("customer changed since it was read; refresh before editing")
             if change.get("attributes") is not None:
                 customer["attributes"].update(change["attributes"])
                 if len(customer["attributes"]) > 32:
@@ -92,23 +249,143 @@ class GrowthOperations:
             return customer
         return self._write(update)
 
+    def audience_insights(self, segment_id: str | None, origin: str) -> dict[str, Any]:
+        """Bounded aggregate-only analysis for the model-facing tool boundary."""
+        if origin not in {"observed", "synthetic"}:
+            raise ValueError("invalid data origin")
+
+        def inspect(tx: Any) -> dict[str, Any]:
+            now = _now()
+            segment = _require(tx, "segments", segment_id) if segment_id else None
+            cohort = []
+            for customer in tx.all("customers"):
+                if bool(customer.get("synthetic")) != (origin == "synthetic"):
+                    continue
+                events = tx.for_customer("events", customer["customer_id"])
+                if segment is None or _matches(tx, customer, segment, now=now, events=events):
+                    cohort.append((customer, events))
+            base = {"feature_version": "observed-v1", "source": origin,
+                    "as_of": _iso(now), "causal_claim": False,
+                    "minimum_cohort": 10, "minimum_subgroup": 5}
+            total = len(cohort)
+            if total < 10:
+                return dict(base, status="insufficient_cohort", metrics=None)
+            counts = {"authorized": 0, "active_7d": 0, "purchase_90d": 0,
+                      "repeat_purchase_90d": 0, "complete_purchase_amount_90d": 0}
+            for customer, events in cohort:
+                snapshot = _feature_snapshot(customer, events, now)
+                value = snapshot["value_features"]
+                counts["authorized"] += bool(customer.get("consent"))
+                counts["active_7d"] += snapshot["behavior_features"]["events_7d"] > 0
+                counts["purchase_90d"] += value["purchase_events_90d"] > 0
+                counts["repeat_purchase_90d"] += value["purchase_events_90d"] >= 2
+                counts["complete_purchase_amount_90d"] += value["amount_status"] == "complete"
+            # Coarse bands and complement suppression reduce small-cell leakage.
+            # Not a formal differential-privacy guarantee across repeated queries.
+            def band(count: int) -> list[int] | None:
+                if min(count, total - count) < 5:
+                    return None
+                low = (count * 10 // total) * 10
+                return [low, min(100, low + 10)]
+            return dict(base, status="ok", cohort_size_band=[total // 10 * 10,
+                        total // 10 * 10 + 9],
+                        metrics={key: band(count) for key, count in counts.items()},
+                        metric_unit="percent_band", suppressed_metric=None)
+        return self._read(inspect)
+
+    def feature_snapshot(self, customer_id: str) -> dict[str, Any]:
+        def inspect(tx: Any) -> dict[str, Any]:
+            customer = _require(tx, "customers", customer_id)
+            return _feature_snapshot(customer, tx.for_customer("events", customer_id), _now())
+        return self._read(inspect)
+
+    def bind_identity(self, customer_id: str, namespace: str, external_id: str) -> dict[str, Any]:
+        key = _identity_key(self.scope, namespace, external_id)
+
+        def bind(tx: Any) -> dict[str, Any]:
+            customer = _require(tx, "customers", customer_id)
+            if customer.get("synthetic"):
+                raise GrowthConflict("external identity cannot bind to synthetic customer")
+            previous = tx.get("identities", key)
+            if previous is not None:
+                if previous["customer_id"] == customer_id and previous["status"] == "active":
+                    return previous
+                raise GrowthConflict("identity is already bound or permanently revoked")
+            if len(tx.for_customer("identities", customer_id)) >= 100:
+                raise GrowthConflict("customer identity history limit exceeded")
+            record = {"binding_id": key, "namespace": namespace,
+                      "customer_id": customer_id, "status": "active",
+                      "bound_at": _iso(_now()), "source": "operator_asserted"}
+            tx.put("identities", key, record, new=True)
+            return record
+        return self._write(bind)
+
+    def resolve_identity(self, namespace: str, external_id: str) -> dict[str, Any]:
+        key = _identity_key(self.scope, namespace, external_id)
+
+        def resolve(tx: Any) -> dict[str, Any]:
+            record = _require(tx, "identities", key)
+            if record["status"] != "active":
+                raise GrowthMissing("active identity not found")
+            return record
+        return self._read(resolve)
+
+    def revoke_identity(self, customer_id: str, binding_id: str) -> dict[str, Any]:
+        def revoke(tx: Any) -> dict[str, Any]:
+            record = _require(tx, "identities", binding_id)
+            if record["customer_id"] != customer_id:
+                raise GrowthMissing("identity not found for customer")
+            if record["status"] == "active":
+                record["status"] = "revoked"
+                record["revoked_at"] = _iso(_now())
+                tx.put("identities", binding_id, record)
+            return record
+        return self._write(revoke)
+
+    def ingest_identity_event(self, namespace: str, external_id: str,
+                              data: dict[str, Any]) -> dict[str, Any]:
+        key = _identity_key(self.scope, namespace, external_id)
+
+        def ingest(tx: Any) -> dict[str, Any]:
+            record = _require(tx, "identities", key)
+            if record["status"] != "active":
+                raise GrowthMissing("active identity not found")
+            occurred = data.get("occurred_at")
+            if occurred and datetime.fromisoformat(occurred) < datetime.fromisoformat(record["bound_at"]):
+                raise GrowthConflict("event predates identity binding; automatic history linking is disabled")
+            return self._ingest_event(tx, dict(data, customer_id=record["customer_id"],
+                                               identity_binding_id=key))
+        return self._write(ingest)
+
     def profile(self, customer_id: str) -> dict[str, Any]:
         def inspect(tx: Any) -> dict[str, Any]:
             customer = _require(tx, "customers", customer_id)
+            events = tx.for_customer("events", customer_id)
+            now = _now()
             return {
                 "customer": customer,
-                "events": [e for e in tx.all("events") if e["customer_id"] == customer_id],
-                "segments": [s["segment_id"] for s in tx.all("segments") if _matches(customer, s)],
-                "experiments": [e for e in tx.all("assignments") if e["customer_id"] == customer_id],
-                "deliveries": [d for d in tx.all("deliveries") if d["customer_id"] == customer_id],
+                "events": events,
+                **_feature_snapshot(customer, events, now),
+                "identities": tx.for_customer("identities", customer_id),
+                "revision": _customer_revision(customer),
+                "segments": [s["segment_id"] for s in tx.all("segments") if _matches(tx, customer, s, now=now, events=events)],
+                "experiments": tx.for_customer("assignments", customer_id),
+                "deliveries": tx.for_customer("deliveries", customer_id),
+                "jobs": tx.for_customer("jobs", customer_id),
+                "exposures": tx.for_customer("exposures", customer_id),
+                "decisions": tx.for_customer("personalizations", customer_id),
+                "personalization_exposures": tx.for_customer("personalization_exposures", customer_id),
             }
         return self._read(inspect)
 
     def segment_preview(self, segment_id: str) -> dict[str, Any]:
         def preview(tx: Any) -> dict[str, Any]:
             segment = _require(tx, "segments", segment_id)
-            matched = [c["customer_id"] for c in tx.all("customers") if _matches(c, segment)]
-            return {"segment_id": segment_id, "size": len(matched), "customer_ids": matched}
+            now = _now()
+            matched = [c["customer_id"] for c in tx.all("customers")
+                       if _matches(tx, c, segment, now=now)]
+            return {"segment_id": segment_id, "size": len(matched), "customer_ids": matched,
+                    "as_of": _iso(now)}
         return self._read(preview)
 
     def create_experiment(self, data: dict[str, Any]) -> dict[str, Any]:
@@ -268,43 +545,44 @@ class GrowthOperations:
         return self._write(stop)
 
     def ingest_event(self, data: dict[str, Any]) -> dict[str, Any]:
-        def ingest(tx: Any) -> dict[str, Any]:
-            customer = _require(tx, "customers", data["customer_id"])
-            event = dict(
-                data,
-                occurred_at=data.get("occurred_at") or _iso(_now()),
-                ingested_at=_iso(_now()),
-                synthetic=bool(customer.get("synthetic", False)),
-            )
-            prior = tx.get("events", event["event_id"])
-            if prior is not None:
-                supplied = {k: v for k, v in data.items()
-                            if k != "occurred_at" or v is not None}
-                comparable = {k: prior[k] for k in supplied}
-                if comparable != supplied:
-                    raise GrowthConflict("event identity reused with different content")
-                return {"event": prior, "new_enrollments": 0, "deduplicated": True}
-            tx.put("events", event["event_id"], event, new=True)
-            started = 0
-            # Historical backfills must not schedule unrequested customer contact.
-            occurred = datetime.fromisoformat(event["occurred_at"])
-            fresh = _now() - timedelta(hours=24) <= occurred <= _now() + timedelta(minutes=5)
-            if not fresh or not customer["consent"]:
-                return {"event": event, "new_enrollments": 0, "deduplicated": False}
-            for journey in tx.all("journeys"):
-                if (journey["trigger_event"] != event["name"]
-                        or _journey_block_reason(tx, customer, journey) is not None):
-                    continue
-                job_id = "job_" + journey["journey_id"] + "_" + event["event_id"] + "_0"
-                job = {"job_id": job_id, "journey_id": journey["journey_id"],
-                       "customer_id": customer["customer_id"], "step_index": 0,
-                       "status": "pending", "due_at": _iso(_now() + timedelta(
-                           seconds=journey["steps"][0]["delay_seconds"])),
-                       "synthetic": customer.get("synthetic", False)}
-                tx.put("jobs", job_id, job, new=True)
-                started += 1
-            return {"event": event, "new_enrollments": started, "deduplicated": False}
-        return self._write(ingest)
+        return self._write(lambda tx: self._ingest_event(tx, data))
+
+    def _ingest_event(self, tx: Any, data: dict[str, Any]) -> dict[str, Any]:
+        customer = _require(tx, "customers", data["customer_id"])
+        event = dict(
+            data,
+            occurred_at=data.get("occurred_at") or _iso(_now()),
+            ingested_at=_iso(_now()),
+            synthetic=bool(customer.get("synthetic", False)),
+        )
+        prior = tx.get("events", event["event_id"])
+        if prior is not None:
+            supplied = {k: v for k, v in data.items()
+                        if k != "occurred_at" or v is not None}
+            comparable = {k: prior.get(k) for k in supplied}
+            if comparable != supplied:
+                raise GrowthConflict("event identity reused with different content")
+            return {"event": prior, "new_enrollments": 0, "deduplicated": True}
+        tx.put("events", event["event_id"], event, new=True)
+        started = 0
+        # Historical backfills must not schedule unrequested customer contact.
+        occurred = datetime.fromisoformat(event["occurred_at"])
+        fresh = _now() - timedelta(hours=24) <= occurred <= _now() + timedelta(minutes=5)
+        if not fresh or not customer["consent"]:
+            return {"event": event, "new_enrollments": 0, "deduplicated": False}
+        for journey in tx.all("journeys"):
+            if (journey["trigger_event"] != event["name"]
+                    or _journey_block_reason(tx, customer, journey) is not None):
+                continue
+            job_id = "job_" + journey["journey_id"] + "_" + event["event_id"] + "_0"
+            job = {"job_id": job_id, "journey_id": journey["journey_id"],
+                   "customer_id": customer["customer_id"], "step_index": 0,
+                   "status": "pending", "due_at": _iso(_now() + timedelta(
+                       seconds=journey["steps"][0]["delay_seconds"])),
+                   "synthetic": customer.get("synthetic", False)}
+            tx.put("jobs", job_id, job, new=True)
+            started += 1
+        return {"event": event, "new_enrollments": started, "deduplicated": False}
 
     def process_due(self, *, limit: int = 50) -> dict[str, Any]:
         def process(tx: Any) -> dict[str, Any]:

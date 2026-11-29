@@ -27,6 +27,10 @@ GROWTH_MIGRATION = (
     CREATE INDEX IF NOT EXISTS growthevo_growth_records_collection_idx
     ON growthevo_growth_records (owner_scope, collection, created_at DESC)
     """,
+    """
+    CREATE INDEX IF NOT EXISTS growthevo_growth_records_customer_idx
+    ON growthevo_growth_records (owner_scope, collection, (payload->>'customer_id'), item_id)
+    """,
 )
 
 
@@ -63,6 +67,57 @@ class GrowthTransaction:
         ).fetchall()
         if len(rows) > limit:
             raise GrowthConflict("bounded record scan exceeded; pagination required")
+        return [deepcopy(row["payload"]) for row in rows]
+
+    def customer_directory(self, *, query: str, origin: str, consent: bool | None,
+                           offset: int, limit: int) -> dict[str, Any]:
+        if not 1 <= limit <= 100 or offset < 0:
+            raise ValueError("invalid customer directory page")
+        # Both aggregates and records are restricted to the authenticated scope.
+        # strpos treats user input literally (including SQL wildcard characters).
+        row = self.conn.execute(
+            """WITH directory AS (
+                   SELECT item_id, payload,
+                          COALESCE((payload->>'synthetic')::boolean, false) AS synthetic,
+                          COALESCE((payload->>'consent')::boolean, false) AS consent
+                   FROM growthevo_growth_records
+                   WHERE owner_scope=%s AND collection='customers'
+               ), matched AS (
+                   SELECT item_id, payload FROM directory
+                   WHERE (%s='' OR strpos(lower(item_id), lower(%s)) > 0
+                          OR strpos(lower(COALESCE(payload->>'attributes', '')), lower(%s)) > 0)
+                     AND (%s='all' OR synthetic=(%s='synthetic'))
+                     AND (%s::boolean IS NULL OR consent=%s::boolean)
+               ), page AS (
+                   SELECT item_id, payload FROM matched ORDER BY item_id
+                   LIMIT %s OFFSET %s
+               )
+               SELECT (SELECT count(*) FROM directory) AS total,
+                      (SELECT count(*) FROM directory WHERE consent) AS authorized,
+                      (SELECT count(*) FROM directory WHERE synthetic) AS synthetic,
+                      (SELECT count(*) FROM matched) AS matched,
+                      COALESCE((SELECT jsonb_agg(payload ORDER BY item_id) FROM page),
+                               '[]'::jsonb) AS items""",
+            (self.scope, query, query, query, origin, origin, consent, consent, limit, offset),
+        ).fetchone()
+        return {"items": deepcopy(row["items"]), "matched": row["matched"],
+                "offset": offset, "limit": limit,
+                "counts": {"total": row["total"], "authorized": row["authorized"],
+                           "synthetic": row["synthetic"],
+                           "observed": row["total"] - row["synthetic"]}}
+
+    def for_customer(self, kind: str, customer_id: str, *,
+                     limit: int = 2000) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 2000:
+            raise ValueError("invalid customer history limit")
+        rows = self.conn.execute(
+            """SELECT payload FROM growthevo_growth_records
+               WHERE owner_scope=%s AND collection=%s AND payload->>'customer_id'=%s
+               ORDER BY item_id LIMIT %s""",
+            (self.scope, kind, customer_id, limit + 1),
+        ).fetchall()
+        if len(rows) > limit:
+            raise GrowthConflict("bounded customer history exceeded; history pagination required")
         return [deepcopy(row["payload"]) for row in rows]
 
     def put(self, kind: str, key: str, payload: dict[str, Any], *, new: bool = False) -> None:

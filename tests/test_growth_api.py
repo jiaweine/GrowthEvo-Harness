@@ -130,6 +130,38 @@ def test_growth_api_writes_real_postgres_and_separates_external_sends(monkeypatc
         assert impression.status_code == 201, impression.text
         assert client.get("/api/growth/personalization/metrics").json()["confirmed_exposures"] >= 1
 
+        directory = client.get("/api/growth/customer-directory", params={
+            "q": prefix, "origin": "observed", "consent": True, "limit": 1,
+        })
+        assert directory.status_code == 200, directory.text
+        page = directory.json()
+        assert page["matched"] == 1
+        assert page["items"][0]["customer_id"] == customer
+        assert page["counts"]["total"] >= page["matched"]
+        assert client.get("/api/growth/customer-directory", params={
+            "q": prefix, "offset": 1, "limit": 1,
+        }).json()["items"] == []
+        assert client.get("/api/growth/customer-directory", params={
+            "q": prefix, "origin": "synthetic",
+        }).json()["matched"] == 0
+        assert client.get("/api/growth/customer-directory", params={
+            "q": "%_", "limit": 1,
+        }).json()["matched"] == 0
+        assert client.get("/api/growth/customer-directory", params={"limit": 101}).status_code == 422
+
+        profile_response = client.get(f"/api/growth/customers/{customer}")
+        assert profile_response.status_code == 200
+        profile = profile_response.json()
+        assert profile["behavior_features"]["events_7d"] == 2
+        assert profile["behavior_features"]["purchase_events_30d"] == 1
+        assert profile["behavior_features"]["causal_claim"] is False
+        assert any(row["journey_id"] == journey for row in profile["jobs"])
+        assert any(row["experiment_id"] == exp for row in profile["exposures"])
+        assert any(row["request_id"] == prefix + "_decision" for row in profile["decisions"])
+        assert any(row["request_id"] == prefix + "_decision" for row in profile["personalization_exposures"])
+        for kind in ("events", "deliveries", "jobs", "exposures", "decisions", "personalization_exposures"):
+            assert all(row["customer_id"] == customer for row in profile[kind])
+
         audit = client.get("/api/growth/personalization/offline-evidence")
         assert audit.status_code == 200
         assert audit.json()["status"] == "insufficient_evidence"

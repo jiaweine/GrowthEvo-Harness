@@ -15,3 +15,17 @@
 .data-plane{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.data-node{border:1px solid #e6eaf0;border-radius:8px;padding:10px;min-height:105px}.data-node .data-icon{width:28px;height:28px;border-radius:7px;background:#eef0ff;color:#5961e9;display:grid;place-items:center;margin-bottom:8px}.data-node strong{font-size:9px}.data-node p{font-size:7px;line-height:1.5;color:#8b95a5;margin:5px 0}.data-node footer{font-size:7px;color:#0aa677}.connector-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.connector{border:1px solid #e7ebf1;border-radius:8px;padding:10px;display:grid;grid-template-columns:32px 1fr auto;gap:8px;align-items:center}.connector-logo{width:32px;height:32px;border-radius:8px;background:#f0f2ff;color:#5961e9;display:grid;place-items:center;font-size:11px;font-weight:800}.connector strong{font-size:9px;display:block}.connector span{font-size:7px;color:#8d97a8;display:block;margin-top:2px}.connector i{width:7px;height:7px;border-radius:50%;background:#0db17d}
 @media(max-width:1250px){.studio-shell{grid-template-columns:155px minmax(0,1fr)}.studio-shell>.evidence-panel{grid-column:1/-1}.workbench-grid,.experiment-grid,.decision-console,.runtime-grid{grid-template-columns:1fr}.approval-summary{grid-template-columns:1fr repeat(2,1fr)}.data-plane{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:760px){.section-nav{width:100%}.stat-strip{grid-template-columns:repeat(2,1fr)}.opportunity-table{min-width:760px}.surface-card.table-scroll{overflow:auto}.studio-shell{display:block}.studio-rail{margin-bottom:10px;display:flex;overflow:auto}.studio-step{min-width:130px}.form-grid{grid-template-columns:1fr}.experiment-meta{grid-template-columns:repeat(2,1fr)}.decision-console{display:block}.decision-console>*{margin-bottom:10px}.approval-summary{grid-template-columns:1fr 1fr}.approval-name{grid-column:1/-1}.eval-grid{grid-template-columns:repeat(2,1fr)}.data-plane,.connector-grid{grid-template-columns:1fr}.guardrail-grid{grid-template-columns:1fr}.trace-row{grid-template-columns:30px 1fr 50px}.trace-cost{display:none}}
+
+/* Business workflow editors: usable controls independent of fixture card layouts. */
+.growth-editor-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px;margin-top:12px}
+.growth-editor-grid[hidden]{display:none}
+.growth-editor-grid [data-growth-form]{grid-column:auto;min-width:0;display:flex;flex-direction:column;gap:12px}
+.growth-editor-grid .surface-title p{font-size:12px}
+.growth-editor-grid .field{display:grid;gap:5px;font-size:12px}
+.growth-editor-grid input,.growth-editor-grid select,.growth-editor-grid textarea{width:100%;min-width:0;box-sizing:border-box;padding:9px 10px;border:1px solid var(--line,#d8dee8);border-radius:6px;background:transparent;color:inherit;font:inherit}
+.growth-editor-grid select option{color:#15243a;background:#fff}
+.growth-editor-grid textarea{resize:vertical}
+.growth-editor-grid [data-growth-result]{margin:0;font-size:12px;max-height:300px;overflow:auto}
+.growth-editor-grid [data-growth-step]{display:grid;gap:8px}
+.growth-editor-grid button:disabled{opacity:.5;cursor:not-allowed}
+#growth-save-status{overflow-wrap:anywhere;font-size:12px}
