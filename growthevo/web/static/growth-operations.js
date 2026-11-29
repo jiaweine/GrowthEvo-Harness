@@ -293,7 +293,7 @@ function peopleEditor(customer){
  '<div class="people-attributes" data-people-attributes>'+Object.entries(existing).map(([k,v])=>peopleAttrRow(k,v)).join('')+'</div><button type="button" class="secondary" data-people-add>＋ 添加属性</button>'+
  '<div class="people-actions"><button class="primary" type="submit">保存'+(customer?'变更':'客户')+'</button><button class="secondary" type="button" data-people-cancel>取消</button></div><p role="status" data-people-form-status></p></form>';
 }
-function peopleBindEditor(root,customer,onSaved,onCancel){
+function peopleBindEditor(root,customer,onSaved,onCancel,revision=null){
  const form=$('#people-editor',root),attrs=$('[data-people-attributes]',form),add=$('[data-people-add]',form);
  const bind=()=>{add.disabled=attrs.children.length>=32;$$('[data-attr-remove]',attrs).forEach(b=>b.onclick=()=>{b.closest('.people-attr-row').remove();bind()})};
  add.onclick=()=>{if(attrs.children.length<32){attrs.insertAdjacentHTML('beforeend',peopleAttrRow());bind()}};
@@ -305,7 +305,7 @@ function peopleBindEditor(root,customer,onSaved,onCancel){
      const d=new FormData(form),consent=d.get('consent')==='true',attributes=peopleAttributes(attrs);
      if(consent&&!customer?.consent&&!window.confirm('确认已取得此客户的明确营销授权？'))return;
      const id=customer?customer.customer_id:String(d.get('customer_id')).trim();
-     await growthPost(customer?'customers/'+growthKey(id)+'/update':'customers',customer?{attributes,consent}:{customer_id:id,attributes,consent});
+     await growthPost(customer?'customers/'+growthKey(id)+'/update':'customers',customer?{attributes,consent,...(revision?{expected_revision:revision}:{})}:{customer_id:id,attributes,consent});
      saved=true;
      if(form.isConnected&&state.route==='customers'){msg.textContent='后端已确认保存';await onSaved(id)}
    }catch(err){if(form.isConnected)msg.textContent=(saved?'已保存，但刷新失败：':'保存失败：')+(err?.message||String(err))}
@@ -398,7 +398,7 @@ async function peoplePage(message=''){
    try{
      const profile=await api('/api/growth/customers/'+growthKey(id));
      if(!valid()||request!==peopleDetailEpoch)return;
-     const draw=()=>{detail.innerHTML=peopleDetailMarkup(profile,segments);$('#people-open-growth',detail).onclick=()=>{growthSelectedCustomer=profile.customer.customer_id;growthSelectedTab='feedback';go('growthOps')};$$('[data-people-tab]',detail).forEach(b=>b.onclick=()=>{peopleTab=b.dataset.peopleTab;draw();$('[data-people-tab="'+peopleTab+'"]',detail).focus()});$('#people-edit',detail).onclick=()=>{detail.innerHTML=peopleEditor(profile.customer);peopleBindEditor(detail,profile.customer,async id=>{peopleSelected=id;await peoplePage('已保存客户变更')},draw)}};
+     const draw=()=>{detail.innerHTML=peopleDetailMarkup(profile,segments);$('#people-open-growth',detail).onclick=()=>{growthSelectedCustomer=profile.customer.customer_id;growthSelectedTab='feedback';go('growthOps')};$$('[data-people-tab]',detail).forEach(b=>b.onclick=()=>{peopleTab=b.dataset.peopleTab;draw();$('[data-people-tab="'+peopleTab+'"]',detail).focus()});$('#people-edit',detail).onclick=()=>{detail.innerHTML=peopleEditor(profile.customer);peopleBindEditor(detail,profile.customer,async id=>{peopleSelected=id;await peoplePage('已保存客户变更')},draw,profile.revision)}};
      draw();
    }catch(err){if(valid()&&request===peopleDetailEpoch){if(typeof isAuthRequiredError==='function'&&isAuthRequiredError(err)){renderAuthRequired(err);return}detail.innerHTML=peopleEmpty('读取画像失败：'+(err?.message||String(err)));const retry=document.createElement('button');retry.className='secondary';retry.textContent='重试';retry.onclick=()=>select(id);detail.append(retry)}}
  };
