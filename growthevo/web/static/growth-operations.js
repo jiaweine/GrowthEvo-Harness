@@ -322,11 +322,16 @@ function peopleActivity(profile){
  ];
  return rows.sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0));
 }
+function peopleFeatureMarkup(features){
+ if(!features)return '';
+ return '<section><h3>近期行为特征</h3><p>基于实际记录的滚动时间窗；非预测评分。'+(features.source==='synthetic'?'模拟数据。':'')+'</p>'+
+ '<dl class="people-kv">'+[['最近事件',peopleDate(features.last_event_at)],['近 7 天事件',features.events_7d],['近 30 天事件',features.events_30d],['近 30 天购买事件',features.purchase_events_30d]].map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(peopleText(v))+'</dd>').join('')+'</dl><p>计算时间：'+esc(peopleDate(features.as_of))+'</p></section>';
+}
 function peopleDetailMarkup(profile,segments){
  const c=profile.customer,activity=peopleActivity(profile),attrs=Object.entries(c.attributes||{}),segmentNames=profile.segments.map(id=>({id,name:segments.find(s=>s.segment_id===id)?.name||id}));
  const tabs=[['overview','概览'],['attributes','属性与授权'],['activity','活动时间线'],['segments','人群'],['experiments','实验'],['decisions','智能决策'],['delivery','旅程与触达']];
  const panels={
- overview:'<div class="people-detail-grid"><section><h3>客户属性</h3>'+ (attrs.length?'<dl class="people-kv">'+attrs.slice(0,8).map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(peopleText(v))+'</dd>').join('')+'</dl>':peopleEmpty('暂无客户属性'))+'</section><section><h3>人群归属</h3>'+(segmentNames.length?segmentNames.map(s=>peopleStatus(s.name)).join(' '):peopleEmpty('未匹配任何人群'))+'<h3>数据来源与授权</h3><p>'+peopleSource(c)+' '+peopleConsent(c)+'</p><p>创建：'+esc(peopleDate(c.created_at))+'</p><p>更新：'+esc(peopleDate(c.updated_at))+'</p></section></div><h3>最近活动</h3>'+peopleTimeline(activity.slice(0,6)),
+ overview:'<div class="people-detail-grid"><section><h3>客户属性</h3>'+ (attrs.length?'<dl class="people-kv">'+attrs.slice(0,8).map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(peopleText(v))+'</dd>').join('')+'</dl>':peopleEmpty('暂无客户属性'))+'</section><section><h3>人群归属</h3>'+(segmentNames.length?segmentNames.map(s=>peopleStatus(s.name)).join(' '):peopleEmpty('未匹配任何人群'))+'<h3>数据来源与授权</h3><p>'+peopleSource(c)+' '+peopleConsent(c)+'</p><p>创建：'+esc(peopleDate(c.created_at))+'</p><p>更新：'+esc(peopleDate(c.updated_at))+'</p></section>'+peopleFeatureMarkup(profile.behavior_features)+'</div><h3>最近活动</h3>'+peopleTimeline(activity.slice(0,6)),
  attributes:'<h3>当前属性与授权</h3><p>属性为当前快照，不是历史变更日志。营销授权为全局布尔状态，并非各渠道订阅偏好。</p>'+peopleTable(attrs.map(([key,value])=>({key,value})),[['属性',x=>x.key],['值',x=>x.value],['类型',x=>typeof x.value]])+'<p>'+peopleConsent(c)+'</p>',
  activity:peopleTimeline(activity),
  segments:peopleTable(segmentNames,[['人群名称',x=>x.name],['人群 ID',x=>x.id]])+'<p>按当前属性等值规则计算，并非历史入群记录。</p>',
