@@ -491,7 +491,7 @@ function peopleActivityChart(series){
 }
 async function peoplePage(message=''){
  const epoch=++peopleEpoch;peopleDetailEpoch++;
- const view=$('#view');
+ const view=$('#view');const preserveDetail=Boolean(message)||view.querySelector('.people-workspace')?.dataset.mobileView==='detail';
  view.innerHTML=head('用户画像','从客户属性、授权到事件、实验、决策与触达，统一查看真实客户数据。')+'<section class="card surface-card people-empty" id="people-loading" role="status">正在读取客户目录…</section>';
  let directory,segments;
  try{[directory,segments]=await Promise.all([peopleRead('/api/growth/customer-directory?limit=12'),peopleRead('/api/growth/segments')])}
@@ -506,6 +506,9 @@ async function peoplePage(message=''){
  '<section class="card surface-card people-detail" id="people-detail" aria-label="客户档案">'+peopleEmpty('选择一位客户以查看完整画像，或创建新客户。')+'</section></div>';
  const detail=$('#people-detail',view),list=$('#people-list',view);
  const valid=()=>epoch===peopleEpoch&&state.route==='customers'&&detail.isConnected;
+ const backToDirectory=()=>{detail.closest('.people-workspace').dataset.mobileView='directory';window.scrollTo({top:0,behavior:'instant'});};
+ const backMarkup='<button type="button" class="secondary people-mobile-back" id="people-back">‹ 返回客户目录</button>';
+ const bindBack=()=>{const back=$('#people-back',detail);if(back)back.onclick=backToDirectory;};
  const renderList=()=>{
    if(!valid())return;
    list.innerHTML=rows.length?rows.map(x=>'<button class="people-row '+(x.customer_id===peopleSelected?'selected':'')+'" aria-pressed="'+(x.customer_id===peopleSelected)+'" type="button" data-people-id="'+esc(x.customer_id)+'"><span class="people-avatar" aria-hidden="true">'+esc(x.customer_id.slice(0,2).toUpperCase())+'</span><span class="people-row-copy"><strong>'+esc(peopleDisplayName(x))+'</strong><small>'+esc(peopleDisplayName(x)!==x.customer_id?x.customer_id:peopleText(x.attributes?.lifecycle||x.attributes?.plan||'未记录生命周期'))+'</small></span><span class="people-row-tags">'+peopleConsent(x)+peopleSource(x)+'</span></button>').join(''):peopleEmpty('没有匹配客户');
@@ -536,11 +539,11 @@ async function peoplePage(message=''){
  const select=async(id,initialTab='overview',showDetail=true)=>{
    if(!valid())return;
    peopleSelected=id;peopleTab=initialTab;const request=++peopleDetailEpoch;if(showDetail){detail.closest('.people-workspace').dataset.mobileView='detail';if(matchMedia('(max-width:760px)').matches)window.scrollTo({top:0,behavior:'instant'});}
-   if(!$('#people-prev').disabled||rows.some(x=>x.customer_id===id))renderList();detail.innerHTML='<p role="status">正在读取客户档案…</p>';
+   if(!$('#people-prev').disabled||rows.some(x=>x.customer_id===id))renderList();detail.innerHTML=backMarkup+'<p role="status">正在读取客户档案…</p>';bindBack();
    try{
      const profile=await peopleRead('/api/growth/customers/'+growthKey(id));
      if(!valid()||request!==peopleDetailEpoch)return;
-     const draw=()=>{detail.innerHTML=peopleDetailMarkup(profile,segments,readonly);$('#people-back',detail).onclick=()=>{detail.closest('.people-workspace').dataset.mobileView='directory';window.scrollTo({top:0,behavior:'instant'});};const openGrowth=$('#people-open-growth',detail);if(openGrowth)openGrowth.onclick=()=>{growthSelectedCustomer=profile.customer.customer_id;growthSelectedTab='feedback';go('growthOps')};$$('[data-people-tab]',detail).forEach(b=>b.onclick=()=>{peopleTab=b.dataset.peopleTab;draw();$('[data-people-tab="'+peopleTab+'"]',detail).focus()});const edit=$('#people-edit',detail);if(edit)edit.onclick=()=>{detail.innerHTML=peopleEditor(profile.customer);peopleBindEditor(detail,profile.customer,async id=>{peopleSelected=id;await peoplePage('已保存客户变更')},draw,profile.revision)};
+     const draw=()=>{detail.innerHTML=peopleDetailMarkup(profile,segments,readonly);bindBack();const openGrowth=$('#people-open-growth',detail);if(openGrowth)openGrowth.onclick=()=>{growthSelectedCustomer=profile.customer.customer_id;growthSelectedTab='feedback';go('growthOps')};$$('[data-people-tab]',detail).forEach(b=>b.onclick=()=>{peopleTab=b.dataset.peopleTab;draw();$('[data-people-tab="'+peopleTab+'"]',detail).focus()});const edit=$('#people-edit',detail);if(edit)edit.onclick=()=>{detail.innerHTML=peopleEditor(profile.customer);peopleBindEditor(detail,profile.customer,async id=>{peopleSelected=id;await peoplePage('已保存客户变更')},draw,profile.revision)};
        const status=$('#people-identity-status',detail),bind=$('#people-identity-bind',detail);
        const mutate=async(button,path,payload)=>{
          if(button.disabled)return;button.disabled=true;
@@ -552,7 +555,7 @@ async function peoplePage(message=''){
        $$('[data-identity-revoke]',detail).forEach(b=>b.onclick=()=>{if(window.confirm('撤销该身份绑定？以后不能通过此标识记录事件，既有事件不会迁移或删除。'))void mutate(b,'customers/'+growthKey(id)+'/identities/'+growthKey(b.dataset.identityRevoke)+'/revoke',{})});
      };
      draw();
-   }catch(err){if(valid()&&request===peopleDetailEpoch){if(typeof isAuthRequiredError==='function'&&isAuthRequiredError(err)){renderAuthRequired(err);return}detail.innerHTML=peopleEmpty('读取画像失败：'+(err?.message||String(err)));const retry=document.createElement('button');retry.className='secondary';retry.textContent='重试';retry.onclick=()=>select(id);detail.append(retry)}}
+   }catch(err){if(valid()&&request===peopleDetailEpoch){if(typeof isAuthRequiredError==='function'&&isAuthRequiredError(err)){renderAuthRequired(err);return}detail.innerHTML=backMarkup+peopleEmpty('读取画像失败：'+(err?.message||String(err)));bindBack();const retry=document.createElement('button');retry.className='secondary';retry.textContent='重试';retry.onclick=()=>select(id);detail.append(retry)}}
  };
  ['people-search','people-origin','people-consent'].forEach(id=>{const input=$('#'+id);input.addEventListener(id==='people-search'?'input':'change',()=>{
    page=0;searchEpoch++;clearTimeout(searchTimer);
@@ -562,6 +565,6 @@ async function peoplePage(message=''){
  })});
  $('#people-prev').onclick=()=>{if(page>0){page--;void loadDirectory()}};$('#people-next').onclick=()=>{if((page+1)*12<matched){page++;void loadDirectory()}};
  $('#people-refresh').onclick=()=>peoplePage();
- const create=$('#people-create');if(create)create.onclick=()=>{detail.closest('.people-workspace').dataset.mobileView='detail';peopleDetailEpoch++;peopleSelected='';renderList();detail.innerHTML=peopleEditor(null);peopleBindEditor(detail,null,async id=>{peopleSelected=id;await peoplePage('客户已创建')},()=>{detail.innerHTML=peopleEmpty('选择客户查看档案')})};
- renderList();if(peopleSelected)await select(peopleSelected,'overview',false);else if(rows.length)await select(rows[0].customer_id,'overview',false);
+ const create=$('#people-create');if(create)create.onclick=()=>{detail.closest('.people-workspace').dataset.mobileView='detail';peopleDetailEpoch++;peopleSelected='';renderList();detail.innerHTML=peopleEditor(null);peopleBindEditor(detail,null,async id=>{peopleSelected=id;await peoplePage('客户已创建')},()=>{detail.innerHTML=peopleEmpty('选择客户查看档案');backToDirectory()})};
+ renderList();if(peopleSelected)await select(peopleSelected,'overview',preserveDetail);else if(rows.length)await select(rows[0].customer_id,'overview',false);
 }
