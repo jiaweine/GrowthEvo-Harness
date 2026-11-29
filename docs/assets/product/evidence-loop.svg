@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-labelledby="title desc">
+<title id="title">GrowthEvo — evidence before adoption</title>
+<desc id="desc">The current growth policy workflow links logged decisions, shadow validation, reviewed reports, prospective comparison, and investigation. Production adoption remains a separate, gated process.</desc>
+<rect x=".5" y=".5" width="1199" height="359" rx="22" fill="#090e18" stroke="#28374b"/>
+<g font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, Arial, sans-serif">
+<text x="40" y="42" font-size="12" font-weight="600" letter-spacing="2.2" fill="#68e4e0">GROWTHEVO / EVIDENCE WORKFLOW</text>
+<text x="40" y="88" font-size="32" font-weight="600" fill="#eef5ff">Evidence before adoption.</text>
+<text x="40" y="115" font-size="15" fill="#a3b5ca">A traceable path from recorded decisions to the next investigation.</text>
+<path d="M143 158H1055" stroke="#34445a" stroke-width="2"/>
+<g transform="translate(40 0)">
+<circle cx="104" cy="158" r="13" fill="#111a29" stroke="#68e4e0" stroke-width="1.5"/>
+<text x="104" y="162" text-anchor="middle" fill="#68e4e0" font-size="10" font-weight="600">01</text>
+<rect x="0" y="182" width="208" height="98" rx="9" fill="#111a29" stroke="#34445a"/>
+<text x="16" y="208" fill="#68e4e0" font-size="13" font-weight="600">Observe</text>
+<text x="16" y="233" fill="#eef5ff" font-size="17" font-weight="600">Decision logs</text>
+<text x="16" y="256" fill="#a3b5ca" font-size="12">Features &amp; probabilities</text>
+</g>
+<g transform="translate(268 0)">
+<circle cx="104" cy="158" r="13" fill="#111a29" stroke="#68e4e0" stroke-width="1.5"/>
+<text x="104" y="162" text-anchor="middle" fill="#68e4e0" font-size="10" font-weight="600">02</text>
+<rect x="0" y="182" width="208" height="98" rx="9" fill="#111a29" stroke="#34445a"/>
+<text x="16" y="208" fill="#68e4e0" font-size="13" font-weight="600">Validate</text>
+<text x="16" y="233" fill="#eef5ff" font-size="17" font-weight="600">Shadow learning</text>
+<text x="16" y="256" fill="#a3b5ca" font-size="12">Time-held-out evaluation</text>
+</g>
+<g transform="translate(496 0)">
+<circle cx="104" cy="158" r="13" fill="#111a29" stroke="#68e4e0" stroke-width="1.5"/>
+<text x="104" y="162" text-anchor="middle" fill="#68e4e0" font-size="10" font-weight="600">03</text>
+<rect x="0" y="182" width="208" height="98" rx="9" fill="#111a29" stroke="#34445a"/>
+<text x="16" y="208" fill="#68e4e0" font-size="13" font-weight="600">Register</text>
+<text x="16" y="233" fill="#eef5ff" font-size="17" font-weight="600">Evidence archive</text>
+<text x="16" y="256" fill="#a3b5ca" font-size="12">Frozen report &amp; review</text>
+</g>
+<g transform="translate(724 0)">
+<circle cx="104" cy="158" r="13" fill="#111a29" stroke="#68e4e0" stroke-width="1.5"/>
+<text x="104" y="162" text-anchor="middle" fill="#68e4e0" font-size="10" font-weight="600">04</text>
+<rect x="0" y="182" width="208" height="98" rx="9" fill="#111a29" stroke="#34445a"/>
+<text x="16" y="208" fill="#68e4e0" font-size="13" font-weight="600">Compare</text>
+<text x="16" y="233" fill="#eef5ff" font-size="17" font-weight="600">Prospective test</text>
+<text x="16" y="256" fill="#a3b5ca" font-size="12">Shared observation set</text>
+</g>
+<g transform="translate(952 0)">
+<circle cx="104" cy="158" r="13" fill="#111a29" stroke="#68e4e0" stroke-width="1.5"/>
+<text x="104" y="162" text-anchor="middle" fill="#68e4e0" font-size="10" font-weight="600">05</text>
+<rect x="0" y="182" width="208" height="98" rx="9" fill="#111a29" stroke="#34445a"/>
+<text x="16" y="208" fill="#68e4e0" font-size="13" font-weight="600">Investigate</text>
+<text x="16" y="233" fill="#eef5ff" font-size="17" font-weight="600">Evolution Center</text>
+<text x="16" y="256" fill="#a3b5ca" font-size="12">Evidence-bound proposals</text>
+</g>
+<path d="M40 306H1152" stroke="#28374b"/>
+<circle cx="46" cy="330" r="4" fill="#f6bb78"/>
+<text x="60" y="334" fill="#f6bb78" font-size="13">Production adoption is separate; independent validation and authorization remain required.</text>
+<text x="1152" y="334" text-anchor="end" fill="#a3b5ca" font-size="11">WORKFLOW DIAGRAM · NOT A UI SCREENSHOT</text>
+</g>
+</svg>
