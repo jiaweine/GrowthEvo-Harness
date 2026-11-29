@@ -1105,3 +1105,63 @@ def test_shadow_uplift_uses_existing_dr_learner_and_independent_time_holdout():
     assert blocked["status"] == "insufficient_overlap" and blocked["estimate"] is None
     assert service.evaluate("free_shipping", "other_placement")["estimate"] is None
     assert service.evaluate("free_shipping", "shadow_test", synthetic=True)["estimate"] is None
+
+
+def test_shadow_registry_archives_server_report_and_enforces_review_lifecycle(monkeypatch):
+    from growthevo.web.growth_policy_registry import ShadowPolicyRegistry
+    from growthevo.web.growth_store import GrowthMissing
+    from growthevo.web.growth_uplift import ShadowUpliftEvaluator
+
+    fake = _FakeStore()
+    registry = ShadowPolicyRegistry(fake, "test")
+    empty = registry.register("version_empty", "free_shipping", "checkout")
+    assert empty["status"] == "pending_review"
+    assert empty["report"]["status"] == "insufficient_evidence"
+    assert empty["revision"] == 0
+    assert empty["promotion_allowed"] is False
+    assert empty["serving_enabled"] is False
+    assert empty["model_artifact_available"] is False
+    with pytest.raises(GrowthConflict, match="insufficient evidence"):
+        registry.review("version_empty", "acknowledge", "Reviewed report", 0)
+    assert registry.register("version_empty", "free_shipping", "checkout") == empty
+    with pytest.raises(GrowthConflict, match="reused"):
+        registry.register("version_empty", "coupon_10", "checkout")
+    with pytest.raises(GrowthMissing):
+        registry.detail("unknown_version")
+    rejected = registry.review("version_empty", "reject", "Insufficient evidence", 0)
+    assert rejected["status"] == "rejected"
+    assert rejected["revision"] == 1
+    assert rejected["report"] == empty["report"]
+    assert rejected["report_digest"] == empty["report_digest"]
+    with pytest.raises(GrowthConflict, match="revision"):
+        registry.review("version_empty", "withdraw", "Stale reviewer", 0)
+    withdrawn = registry.review("version_empty", "withdraw", "Archive version", 1)
+    assert withdrawn["status"] == "withdrawn"
+    assert [event["action"] for event in withdrawn["history"]] == ["registered", "reject", "withdraw"]
+    with pytest.raises(GrowthConflict, match="cannot be reopened"):
+        registry.review("version_empty", "withdraw", "Repeat withdrawal", 2)
+
+    def evaluated(self, target_action_id, placement, *, synthetic=False, transaction=None):
+        assert transaction is not None
+        return {
+            "status": "shadow_diagnostic_only", "source": "synthetic" if synthetic else "observed",
+            "target_action_id": target_action_id, "placement": placement,
+            "model_version": "binary-dr-shadow-v1", "estimate": {"difference_pp": 5.0},
+            "causal_claim": False, "promotion_allowed": False,
+        }
+
+    monkeypatch.setattr(ShadowUpliftEvaluator, "evaluate", evaluated)
+    success = registry.register("version_success", "free_shipping", "checkout")
+    acknowledged = registry.review("version_success", "acknowledge", "Reviewed diagnostic", 0)
+    assert acknowledged["status"] == "reviewed_diagnostic"
+    assert acknowledged["serving_enabled"] is False
+    assert acknowledged["report_digest"] == success["report_digest"]
+    registry.register("version_synthetic", "free_shipping", "checkout", synthetic=True)
+    assert registry.list()["total"] == 2
+    assert registry.list(limit=1)["total"] == 2
+    assert registry.list(allow_synthetic=True)["total"] == 3
+    with pytest.raises(GrowthMissing):
+        registry.detail("version_synthetic")
+    fake.records[("shadow_policy_versions", "version_success")]["report"]["estimate"]["difference_pp"] = 500
+    with pytest.raises(GrowthConflict, match="digest mismatch"):
+        registry.detail("version_success")
