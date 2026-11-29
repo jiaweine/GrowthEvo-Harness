@@ -57,8 +57,9 @@ def seed_records() -> Iterator[tuple[str, str, dict[str, Any]]]:
             "attributes": {"display_name": f"演示客户 {index:02d}",
                            "lifecycle": "new" if index <= 8 else "returning",
                            "region": "north" if index % 2 else "south",
-                           "plan": ("basic", "plus", "pro")[index % 3]},
-            "consent": index != 12, "created_at": stamp(-96),
+                           "plan": ("basic", "plus", "pro")[index % 3],
+                           "acquisition": ("organic", "referral", "search")[index % 3]},
+            "consent": index != 12, "created_at": stamp(-336),
             **synthetic,
         }
         if index <= 8:
@@ -90,6 +91,13 @@ def seed_records() -> Iterator[tuple[str, str, dict[str, Any]]]:
             "customer_id": customer_id, "variant": arm,
             "surface": "app_home", "occurred_at": stamp(-64), **synthetic,
         }
+        if index in {9, 10}:
+            # Prior purchases precede the experiment exposure; preserve the example experiment outcome.
+            yield "events", f"demo_prior_purchase_{index:02d}", {
+                "event_id": f"demo_prior_purchase_{index:02d}", "customer_id": customer_id,
+                "name": "purchase", "occurred_at": stamp(-192), "ingested_at": stamp(-192),
+                "properties": {"amount": 129 + index, "currency": "USD"}, **synthetic,
+            }
         if index in {1, 3, 7, 8, 9, 10}:
             yield "events", f"demo_purchase_{index:02d}", {
                 "event_id": f"demo_purchase_{index:02d}",
