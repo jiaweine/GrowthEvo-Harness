@@ -748,3 +748,83 @@ def test_behavior_segments_share_profile_preview_and_execution_gates(monkeypatch
     assert service.list("deliveries") == []
     now += timedelta(days=24)
     assert "inactive_30d" in service.profile(customer)["behavior_tags"]
+
+
+def test_observed_rfm_currency_completeness_and_value_audiences(monkeypatch):
+    from datetime import timedelta
+    from pydantic import ValidationError
+    from growthevo.web import growth_ops
+    from growthevo.web.growth_schemas import SegmentInput
+
+    now = datetime(2026, 1, 10, tzinfo=timezone.utc)
+    monkeypatch.setattr(growth_ops, "_now", lambda: now)
+    service = GrowthOperations(_FakeStore(), "test")
+    customer = "rfm_customer"
+    service.create("customers", customer, {
+        "customer_id": customer, "attributes": {}, "consent": True,
+    })
+
+    def event(key, days, properties):
+        return service.ingest_event({
+            **_event(key, customer, "purchase"),
+            "occurred_at": (now - timedelta(days=days)).isoformat(),
+            "properties": properties,
+        })
+
+    def segment(key, metric, operator, threshold, currency=None):
+        rule = SegmentInput(segment_id=key, name=key, value_rule={
+            "metric": metric, "operator": operator,
+            "threshold": threshold, "currency": currency,
+        })
+        service.create("segments", key, rule.model_dump(mode="json"))
+
+    segment("rfm_spend", "recorded_amount_90d", "at_least", 0.3, "USD")
+    segment("rfm_low_spend", "recorded_amount_90d", "at_most", 100, "USD")
+    segment("rfm_repeat", "purchase_events_90d", "at_least", 2)
+    segment("rfm_recent", "recency_days", "at_most", 7)
+    segment("rfm_other_currency", "recorded_amount_90d", "at_most", 100, "JPY")
+    with pytest.raises(ValidationError):
+        SegmentInput(segment_id="bad_currency", name="Bad", value_rule={
+            "metric": "recorded_amount_90d", "operator": "at_least", "threshold": 1,
+        })
+    with pytest.raises(ValidationError):
+        SegmentInput(segment_id="bad_frequency", name="Bad", value_rule={
+            "metric": "purchase_events_90d", "operator": "at_least", "threshold": 1.5,
+        })
+
+    initial = service.profile(customer)
+    assert initial["value_features"]["recency_days"] is None
+    assert initial["value_features"]["lifecycle"] == "no_recorded_purchase"
+    assert initial["segments"] == []
+    event("rfm_old", 91, {"amount": 10000, "currency": "USD"})
+    assert service.profile(customer)["value_features"]["lifecycle"] == "no_purchase_90d"
+    event("rfm_future", -2, {"amount": 10000, "currency": "USD"})
+    event("rfm_usd_one", 1, {"amount": 0.1, "currency": "USD"})
+    assert service.profile(customer)["value_features"]["lifecycle"] == "single_purchase_90d"
+    event("rfm_usd_two", 2, {"amount": 0.2, "currency": "USD"})
+    event("rfm_twd", 3, {"amount": 100, "currency": "TWD"})
+    profile = service.profile(customer)
+    value = profile["value_features"]
+    assert value["purchase_events_90d"] == 3
+    assert value["recency_days"] == 1
+    assert value["lifecycle"] == "repeat_purchase_90d"
+    assert value["amount_status"] == "complete"
+    assert value["recorded_amounts_90d"] == [
+        {"currency": "TWD", "amount": "100"}, {"currency": "USD", "amount": "0.3"},
+    ]
+    assert set(profile["segments"]) == {"rfm_spend", "rfm_low_spend", "rfm_repeat", "rfm_recent"}
+    assert service.segment_preview("rfm_spend")["customer_ids"] == [customer]
+    event("rfm_missing", 4, {"amount": 20})
+    event("rfm_boolean", 5, {"amount": True, "currency": "USD"})
+    event("rfm_negative", 6, {"amount": -1, "currency": "USD"})
+    event("rfm_string", 7, {"amount": "20", "currency": "USD"})
+    value = service.profile(customer)["value_features"]
+    assert value["amount_status"] == "partial"
+    assert value["amount_records_90d"] == 3
+    assert value["missing_amount_records_90d"] == 4
+    assert service.segment_preview("rfm_spend")["size"] == 0
+    assert service.segment_preview("rfm_low_spend")["size"] == 0
+    assert service.segment_preview("rfm_repeat")["size"] == 1
+    now += timedelta(days=100)
+    assert service.profile(customer)["value_features"]["lifecycle"] == "no_purchase_90d"
+    assert service.segment_preview("rfm_repeat")["size"] == 0
