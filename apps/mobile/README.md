@@ -1,25 +1,58 @@
+<div align="center">
+
 # GrowthEvo Mobile
 
-Expo / React Native companion for the GrowthEvo Growth OS.
+### One workspace. Wherever work happens.
 
-The mobile surface includes Customer 360, executive KPI checks, campaign health and evidence-aware approvals. Customer 360 uses the same directory, profile, feature and revision-aware write contracts as Web. Deep journey authoring, identity binding, policy debugging and trace inspection remain desktop-first.
+**同一客户，同一份事实。**
 
-## Compatibility contract
+GrowthEvo 的原生移动工作台，将客户洞察、增长进展与关键审批带到手机上。
 
-The mobile app intentionally stays on the Expo SDK 57 compatibility line: React 19.2.x, React Native 0.86.x and TypeScript 6.x. Patch updates inside those supported lines are welcome; crossing to a newer React, React Native or TypeScript line must happen together with an intentional Expo SDK migration and the repository's native/mobile validation, rather than as an isolated dependency bump.
+[产品主页](../../README.md) · [连接工作区](#连接工作区) · [运行原生-app](#运行原生-app)
 
-GrowthEvo keeps a single product identity. The application manifest and lockfile root package therefore remain `1.0.0`; dependency package versions remain ordinary technical metadata and are not GrowthEvo product generations.
+</div>
 
-## Run
+## 移动产品体验
 
-Start the API first from the repository root:
+手机不是桌面的缩小版。它让重要信息更容易被看见，让必要的操作更容易被完成。
+
+| 工作场景 | 移动端能力 |
+| --- | --- |
+| Customer 360 | 搜索与筛选客户、行为图、RFM、七类档案详情 |
+| 客户维护 | 类型化属性编辑、营销授权、修订号冲突保护 |
+| 增长驾驶舱 | 查看服务端提供的核心指标与待处理事项 |
+| 活动与审批 | 查看活动状态、核查审批范围并提交授权操作 |
+
+以下为同一产品的移动 Web 实拍，展示跨端一致的客户信息结构，并非原生 App 截图。
+
+<table>
+<tr>
+<td width="33%" align="center"><img src="../../docs/assets/product/customer360-review/customer360-mobile-directory.png" alt="移动 Web 客户目录" width="100%" /><br /><b>客户目录</b></td>
+<td width="33%" align="center"><img src="../../docs/assets/product/customer360-review/customer360-mobile-detail.png" alt="移动 Web 客户档案及活动图" width="100%" /><br /><b>客户洞察</b></td>
+<td width="33%" align="center"><img src="../../docs/assets/product/customer360-review/customer360-mobile-demo.png" alt="移动 Web 只读演示客户" width="100%" /><br /><b>演示体验</b></td>
+</tr>
+</table>
+
+<sub>Chromium 实拍 · 390 × 844 · 模拟客户数据。[截图来源](../../docs/assets/product/customer360-review/capture.json)。原生 Android / iOS 界面需单独验收。</sub>
+
+## 连接工作区
+
+桌面与原生 Expo App 使用相同的 Customer 360 API、服务端特征计算与持久化业务数据。相同 API 地址、相同经过验证的身份（issuer 与 subject）意味着相同客户数据作用域。重新进入客户页面、下拉刷新或 App 回到前台时重新读取服务端；编辑期间暂停自动刷新，旧修订号不能覆盖新变更。
+
+明确启用 `GROWTHEVO_MODE=demo` 时，客户端读取同一只读模拟客户契约，无需 PostgreSQL。业务请求失败时不会用演示数据冒充实际记录。静态 Pages 是独立生成的演示快照，不是跨设备共享的业务数据库。
+
+生产连接必须使用 HTTPS。原生连接控制目前接受身份提供方签发的短期访问令牌，仅保留在本次 App 会话内存中；服务端仍须验证身份。完整原生 OIDC 登录及续期、推送式实时同步尚未实现。身份绑定与复杂运营编排仍以桌面为主。
+
+## 运行原生 App
+
+在项目根目录运行本地演示服务：
 
 ```bash
-pip install -e '.[web]'
-growthevo-web --host 0.0.0.0
+python -m pip install -e '.[web]'
+GROWTHEVO_MODE=demo growthevo-web --host 0.0.0.0 --port 8765
 ```
 
-Then, for local development:
+在本地可信网络中配置手机可访问的服务地址：
 
 ```bash
 cd apps/mobile
@@ -27,15 +60,34 @@ npm ci
 EXPO_PUBLIC_GROWTHEVO_API=http://YOUR-LAN-IP:8765 npm start
 ```
 
-Cleartext HTTP is accepted only by React Native development builds (`__DEV__`). Production builds require `EXPO_PUBLIC_GROWTHEVO_API` to be configured and to use HTTPS; a missing endpoint or a production `http://` endpoint fails closed rather than silently using the simulator fallback.
+使用兼容当前 Expo SDK 的开发环境；如需编译原生应用，可在已配置 Android SDK 或 macOS/Xcode 的环境运行：
 
-Approval mutations call the same stable `/api/approvals/*` contract as the web client, so auth/RBAC/audit adapters can be added once at the API boundary.
+```bash
+EXPO_PUBLIC_GROWTHEVO_API=http://YOUR-LAN-IP:8765 npm run android
+# macOS + Xcode
+EXPO_PUBLIC_GROWTHEVO_API=http://YOUR-LAN-IP:8765 npm run ios
+```
 
+本地 HTTP 仅允许开发构建；不要将未认证的本地服务暴露到公网。实际业务模式的数据库、认证与部署配置见[部署指南](../../docs/SELF_HOSTING.md)。
 
-## Customer 360 · same workspace on Web and mobile
+## 工程与验证
 
-Configure the same API origin on both clients. With the same verified identity (issuer and subject), the API returns the same scoped customer records. Mobile supports directory search, origin/consent filters, paging, all seven profile sections, daily activity and recorded RFM features, typed attribute edits and consent changes. Reopening or refreshing reads the server; foreground refresh pauses while an editor is active. Revision conflicts require a fresh read rather than silently overwriting desktop edits.
+Expo SDK 57 · React 19.2.x · React Native 0.86.x · TypeScript 6.x。依赖补丁更新保持 SDK 兼容；跨版本升级应作为完整的 Expo SDK 迁移处理。应用版本维持统一的 GrowthEvo 1.0.0 产品标识。
 
-In explicit `GROWTHEVO_MODE=demo`, both clients read the synthetic-only Customer 360 preview contract, without PostgreSQL. No business mutations are allowed and no demo record is substituted for failed live requests. Static Pages builds include a generated read-only snapshot from the same seed/domain functions; separate demo deployments are separate snapshots, not shared business databases.
+```bash
+npm ci
+CI=1 npx expo install --check
+npm run typecheck
+```
 
-For authenticated HTTPS APIs, the mobile connection control can accept an externally issued short-lived access token. It is held in memory only, attached to the configured API, and cleared on identity changes; the server still validates the identity. A full native OIDC sign-in/refresh flow is not implemented yet. Local unauthenticated development shares the local-development scope and must not be exposed publicly. Refresh or foreground reload gives server-consistent records; this is not a push-based realtime sync protocol.
+共享 API 回归测试覆盖手机 API 创建、桌面读取和修改、手机刷新及陈旧修订号冲突保护。该测试与依赖/类型检查不能代替真实 Android、iOS 设备的视觉及交互验收。
+
+---
+
+<div align="center">
+
+**GrowthEvo · Nightfall**
+
+*One workspace. One source of truth.*
+
+</div>
