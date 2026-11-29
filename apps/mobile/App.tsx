@@ -12,8 +12,9 @@ import {
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { approve, Dashboard, getDashboard } from "./src/api";
+import Customer360 from "./src/Customer360";
 
-type Tab = "home" | "campaigns" | "approvals";
+type Tab = "home" | "customers" | "campaigns" | "approvals";
 
 const NIGHTFALL = {
   bg: "#090e18", panel: "#111a29", raised: "#162235", line: "#29364a",
@@ -86,7 +87,7 @@ function AppBody() {
   const online = Boolean(data) && !error;
 
   return (
-    <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
+    <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
       <StatusBar barStyle="light-content" />
       <View style={styles.header}>
         <View>
@@ -99,7 +100,7 @@ function AppBody() {
         </View>
       </View>
 
-      <ScrollView
+      {tab === "customers" ? <Customer360 /> : <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
@@ -162,10 +163,11 @@ function AppBody() {
             ))}
           </>
         ) : null}
-      </ScrollView>
+      </ScrollView>}
 
       <View style={styles.tabs}>
         <TabButton active={tab === "home"} label="首页" icon="⌂" onPress={() => setTab("home")} />
+        <TabButton active={tab === "customers"} label="客户" icon="◎" onPress={() => setTab("customers")} />
         <TabButton active={tab === "campaigns"} label="活动" icon="▦" onPress={() => setTab("campaigns")} />
         <TabButton active={tab === "approvals"} label="审批" icon="✓" onPress={() => setTab("approvals")} count={pending.length} />
       </View>
