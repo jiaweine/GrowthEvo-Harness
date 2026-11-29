@@ -190,3 +190,9 @@ class ShadowReviewInput(RequestModel):
     action: Literal["acknowledge", "reject", "withdraw"]
     reason: str = Field(min_length=5, max_length=1000)
     expected_revision: int = Field(ge=0, le=2, strict=True)
+
+
+class ShadowComparisonInput(RequestModel):
+    comparison_id: str = Field(pattern=KEY_PATTERN)
+    champion_version: str = Field(pattern=KEY_PATTERN)
+    challenger_version: str = Field(pattern=KEY_PATTERN)
