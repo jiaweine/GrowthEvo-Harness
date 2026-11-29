@@ -33,10 +33,24 @@ class CustomerUpdate(RequestModel):
         return self
 
 
+class BehaviorRule(RequestModel):
+    event_name: str = Field(min_length=2, max_length=80, pattern=r"^[a-zA-Z][a-zA-Z0-9_]*$")
+    window_days: int = Field(ge=1, le=90)
+    operator: Literal["at_least", "at_most"]
+    count: int = Field(ge=0, le=2000)
+
+
 class SegmentInput(RequestModel):
     segment_id: str = Field(pattern=KEY_PATTERN)
     name: str = Field(min_length=2, max_length=120)
-    equals: dict[str, str | int | float | bool] = Field(min_length=1, max_length=12)
+    equals: dict[str, str | int | float | bool] = Field(default_factory=dict, max_length=12)
+    behavior: BehaviorRule | None = None
+
+    @model_validator(mode="after")
+    def require_rule(self) -> "SegmentInput":
+        if not self.equals and self.behavior is None:
+            raise ValueError("at least one attribute or behavior rule is required")
+        return self
 
 
 class EventInput(RequestModel):
