@@ -70,6 +70,7 @@ function renderAgentOsHero(){
 }
 
 const COMMAND_ITEMS=[
+  ['customers','查找客户与用户画像','Customer 360 · 客户属性 · 行为 · 人群 · 授权'],
   ['campaignStudio','创建一个新活动','目标 → 受众 → 证据 → 执行'],
   ['opportunities','分析新用户增长机会','发现真实增量机会'],
   ['experiments','打开实验中心','分组 · 对照 · 风险边界'],
