@@ -28,6 +28,11 @@ function growthStep(creatives,offers){
     growthField('等待秒数',growthInput('delay_seconds','type="number" min="0" max="2592000" step="1" value="0" required'))+
     '<button type="button" class="secondary" data-growth-remove-step>移除步骤</button></fieldset>';
 }
+function growthSegmentRule(segment){
+ const rules=Object.entries(segment.equals||{}).map(([key,value])=>key+' = '+JSON.stringify(value));
+ const b=segment.behavior;if(b)rules.push('近 '+b.window_days+' 天 '+b.event_name+' '+(b.operator==='at_least'?'至少':'至多')+' '+b.count+' 次');
+ return rules.join(' · ');
+}
 function growthEditors(customers,segments,creatives,offers,experiments){
   const customersOptions=growthChoices(customers,'customer_id',x=>x.customer_id,'请选择客户');
   const businessCreatives=creatives.filter(x=>!x.synthetic);
@@ -41,7 +46,7 @@ function growthEditors(customers,segments,creatives,offers,experiments){
       growthForm('customer','创建客户','默认未授权，只有取得明确营销授权才可选择已授权。',growthIdField('customer_id')+growthJsonField('attributes','客户属性 JSON')+growthField('营销授权',consent),'创建客户')+
       growthForm('customer-update','更新客户与授权','属性为合并更新；留空保持原属性。',growthField('客户',growthSelect('customer_id',customersOptions,'required'))+growthJsonField('attributes','要更新的属性 JSON')+growthField('授权状态','<select name="consent"><option value="">保持不变</option><option value="false">撤回授权</option><option value="true">已有明确授权</option></select>'),'更新客户')+
       growthForm('profile','查询完整画像','查看当前客户的事件、人群、实验和投递记录。',growthField('客户',growthSelect('customer_id',customersOptions,'required')),'查询画像')+
-      growthForm('segment','创建动态人群','所有属性条件同时匹配；不限制营销授权，执行时仍需后端检查。',growthIdField('segment_id')+growthNameField('name','人群名称',120)+growthJsonField('equals','匹配规则 JSON（至少一项）'),'创建人群')+
+      growthForm('segment','创建动态人群','属性与行为规则同时满足；至少填写一种规则。执行时仍需后端检查授权。',growthIdField('segment_id')+growthNameField('name','人群名称',120)+growthJsonField('equals','属性等值规则 JSON（可选）')+growthField('行为事件（可选）',growthInput('behavior_event','pattern="[a-zA-Z][a-zA-Z0-9_]*" minlength="2" maxlength="80" placeholder="例如 purchase"'))+growthField('过去天数',growthInput('behavior_window','type="number" min="1" max="90" step="1" value="30"'))+growthField('次数条件',growthSelect('behavior_operator','<option value="at_least">至少</option><option value="at_most">至多</option>'))+growthField('事件次数',growthInput('behavior_count','type="number" min="0" max="2000" step="1" value="1"')),'创建人群')+
       growthForm('segment-preview','预览人群','查询后端实时计算的匹配人数与客户编号。',growthField('人群',growthSelect('segment_id',growthChoices(segments,'segment_id',x=>x.name,'请选择人群'),'required')),'预览人群')+'</div>'+
     '<div data-growth-panel="assets" class="growth-editor-grid" hidden>'+
       growthForm('creative','创建营销素材','素材须与旅程步骤渠道一致。',growthIdField('creative_id')+growthField('渠道',growthSelect('channel',growthChannels))+growthNameField('title','标题')+growthField('正文','<textarea name="body" required minlength="2" maxlength="2000" rows="4"></textarea>'),'保存素材')+
@@ -64,7 +69,12 @@ function growthPayload(kind,form,creatives){
       if(val('consent'))body.consent=val('consent')==='true';
       if(!Object.keys(body).length)throw Error('请选择至少一个更新项');
       return ['customers/'+growthKey(val('customer_id'))+'/update',body];}
-    case 'segment':return ['segments',{segment_id:val('segment_id'),name:val('name'),equals:growthJson(val('equals'),12,1)}];
+    case 'segment':{
+      const equals=growthJson(val('equals'),12),event=val('behavior_event');
+      if(!event&&!Object.keys(equals).length)throw Error('请至少设置一个属性或行为条件');
+      if(event&&(!val('behavior_window')||!val('behavior_count')))throw Error('请输入行为时间窗和事件次数');
+      const behavior=event?{event_name:event,window_days:num('behavior_window'),operator:val('behavior_operator'),count:num('behavior_count')}:null;
+      return ['segments',{segment_id:val('segment_id'),name:val('name'),equals,behavior}];}
     case 'creative':return ['creatives',{creative_id:val('creative_id'),channel:val('channel'),title:val('title'),body:val('body')}];
     case 'offer':return ['offers',{offer_id:val('offer_id'),name:val('name'),amount:num('amount'),max_redemptions:num('max_redemptions')}];
     case 'journey':return ['journeys',{journey_id:val('journey_id'),name:val('name'),trigger_event:val('trigger_event'),segment_id:val('segment_id')||null,steps:[...form.querySelectorAll('[data-growth-step]')].map(step=>{
@@ -155,7 +165,7 @@ async function growthOperationsPage(message=''){
     +'<div class="card surface-card span-8 table-scroll"><div class="surface-title"><div><h2>客户画像与授权</h2><p>客户属性、营销授权和动态人群使用数据库记录。</p></div></div>'
     +(customers.length?'<div class="people-scroll"><table class="people-table"><thead><tr><th>客户编号</th><th>授权</th><th>来源</th><th>操作</th></tr></thead><tbody>'+customers.slice(0,40).map(x=>'<tr><td>'+esc(x.customer_id)+'</td><td>'+peopleConsent(x)+'</td><td>'+peopleSource(x)+'</td><td><button type="button" class="secondary" data-growth-open-profile="'+esc(x.customer_id)+'">查看画像</button></td></tr>').join('')+'</tbody></table></div>':peopleEmpty('暂无客户记录'))+'</div>'
     +'<div class="card surface-card span-4"><div class="surface-title"><div><h2>动态人群</h2></div></div>'
-    +segments.map(s=>'<div class="evidence-row"><span>'+esc(s.name)+'</span><strong>'+esc(JSON.stringify(s.equals))+'</strong></div>').join('')+'</div>'
+    +segments.map(s=>'<div class="evidence-row"><span>'+esc(s.name)+'</span><strong>'+esc(growthSegmentRule(s))+'</strong></div>').join('')+'</div>'
     +'<div class="card surface-card span-8"><div class="surface-title"><div><h2>事件驱动旅程</h2><p>用户事件触发持久化待办；处理队列不等于发送到外部渠道。</p></div></div>'
     +growthRows(journeys,[['name','名称'],['trigger_event','触发事件'],['active','启用',x=>x.active?'是':'否'],['steps','步骤',x=>x.steps.length]])+'</div>'
     +'<div class="card surface-card span-12"><div class="surface-title"><div><h2>旅程运行控制</h2><p>停止后禁止向渠道提交尚未发送的记录；此操作不撤回已由外部渠道接收的消息。</p></div></div>'
@@ -322,19 +332,19 @@ function peopleActivity(profile){
  ];
  return rows.sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0));
 }
-function peopleFeatureMarkup(features){
+function peopleFeatureMarkup(features,tags=[]){
  if(!features)return '';
  return '<section><h3>近期行为特征</h3><p>基于实际记录的滚动时间窗；非预测评分。'+(features.source==='synthetic'?'模拟数据。':'')+'</p>'+
- '<dl class="people-kv">'+[['最近事件',peopleDate(features.last_event_at)],['近 7 天事件',features.events_7d],['近 30 天事件',features.events_30d],['近 30 天购买事件',features.purchase_events_30d]].map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(peopleText(v))+'</dd>').join('')+'</dl><p>计算时间：'+esc(peopleDate(features.as_of))+'</p></section>';
+ '<div class="people-actions">'+tags.map(tag=>peopleStatus(({no_recorded_activity:'无已记录活动',active_7d:'近 7 天活跃',inactive_30d:'超过 30 天未记录活动',purchased_30d:'近 30 天有购买事件'})[tag]||tag)).join('')+'</div><dl class="people-kv">'+[['最近事件',peopleDate(features.last_event_at)],['近 7 天事件',features.events_7d],['近 30 天事件',features.events_30d],['近 30 天购买事件',features.purchase_events_30d]].map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(peopleText(v))+'</dd>').join('')+'</dl><p>计算时间：'+esc(peopleDate(features.as_of))+'</p></section>';
 }
 function peopleDetailMarkup(profile,segments){
- const c=profile.customer,activity=peopleActivity(profile),attrs=Object.entries(c.attributes||{}),segmentNames=profile.segments.map(id=>({id,name:segments.find(s=>s.segment_id===id)?.name||id}));
+ const c=profile.customer,activity=peopleActivity(profile),attrs=Object.entries(c.attributes||{}),segmentNames=profile.segments.map(id=>{const segment=segments.find(s=>s.segment_id===id);return {id,name:segment?.name||id,rule:segment?growthSegmentRule(segment):'—'}});
  const tabs=[['overview','概览'],['attributes','属性与授权'],['activity','活动时间线'],['segments','人群'],['experiments','实验'],['decisions','智能决策'],['delivery','旅程与触达']];
  const panels={
- overview:'<div class="people-detail-grid"><section><h3>客户属性</h3>'+ (attrs.length?'<dl class="people-kv">'+attrs.slice(0,8).map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(peopleText(v))+'</dd>').join('')+'</dl>':peopleEmpty('暂无客户属性'))+'</section><section><h3>人群归属</h3>'+(segmentNames.length?segmentNames.map(s=>peopleStatus(s.name)).join(' '):peopleEmpty('未匹配任何人群'))+'<h3>数据来源与授权</h3><p>'+peopleSource(c)+' '+peopleConsent(c)+'</p><p>创建：'+esc(peopleDate(c.created_at))+'</p><p>更新：'+esc(peopleDate(c.updated_at))+'</p></section>'+peopleFeatureMarkup(profile.behavior_features)+'</div><h3>最近活动</h3>'+peopleTimeline(activity.slice(0,6)),
+ overview:'<div class="people-detail-grid"><section><h3>客户属性</h3>'+ (attrs.length?'<dl class="people-kv">'+attrs.slice(0,8).map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(peopleText(v))+'</dd>').join('')+'</dl>':peopleEmpty('暂无客户属性'))+'</section><section><h3>人群归属</h3>'+(segmentNames.length?segmentNames.map(s=>peopleStatus(s.name)).join(' '):peopleEmpty('未匹配任何人群'))+'<h3>数据来源与授权</h3><p>'+peopleSource(c)+' '+peopleConsent(c)+'</p><p>创建：'+esc(peopleDate(c.created_at))+'</p><p>更新：'+esc(peopleDate(c.updated_at))+'</p></section>'+peopleFeatureMarkup(profile.behavior_features,profile.behavior_tags||[])+'</div><h3>最近活动</h3>'+peopleTimeline(activity.slice(0,6)),
  attributes:'<h3>当前属性与授权</h3><p>属性为当前快照，不是历史变更日志。营销授权为全局布尔状态，并非各渠道订阅偏好。</p>'+peopleTable(attrs.map(([key,value])=>({key,value})),[['属性',x=>x.key],['值',x=>x.value],['类型',x=>typeof x.value]])+'<p>'+peopleConsent(c)+'</p>',
  activity:peopleTimeline(activity),
- segments:peopleTable(segmentNames,[['人群名称',x=>x.name],['人群 ID',x=>x.id]])+'<p>按当前属性等值规则计算，并非历史入群记录。</p>',
+ segments:peopleTable(segmentNames,[['人群名称',x=>x.name],['人群 ID',x=>x.id],['当前匹配规则',x=>x.rule]])+'<p>按当前属性与行为时间窗计算，并非历史入群记录；匹配不等于授权。</p>',
  experiments:'<h3>分组记录</h3>'+peopleTable(profile.experiments,[['实验',x=>x.experiment_id],['分组',x=>x.variant],['分配时间',x=>peopleDate(x.assigned_at)]])+'<h3>实际记录的曝光</h3>'+peopleTable(peopleLatest(profile.exposures||[]),[['实验',x=>x.experiment_id],['分组',x=>x.variant],['位置',x=>x.surface],['时间',x=>peopleDate(x.occurred_at)]])+'<p>分组和曝光不等于增量收益。</p>',
  decisions:'<h3>个体化决策历史</h3>'+peopleTable(peopleLatest(profile.decisions||[]),[['动作',x=>x.action_id],['分配概率',x=>Number.isFinite(x.propensity)?(x.propensity*100).toFixed(1)+'%':'—'],['展示位置',x=>x.placement],['已确认曝光',x=>x.exposure_confirmed],['时间',x=>peopleDate(x.created_at)],['请求 ID',x=>x.request_id]])+'<p>观察性个体化策略；不是已验证的个人因果增量。</p>',
  delivery:'<h3>旅程任务</h3>'+peopleTable(peopleLatest(profile.jobs||[]),[['旅程',x=>x.journey_id],['任务',x=>x.job_id],['到期时间',x=>peopleDate(x.due_at)],['状态',x=>x.status]])+'<h3>投递记录</h3>'+peopleTable(peopleLatest(profile.deliveries),[['渠道',x=>x.channel],['状态',x=>x.status],['任务 ID',x=>x.delivery_id],['来源',x=>x.synthetic?'模拟':'业务']])+'<p>queued 不等于实际送达；仅独立渠道回执可验证送达。</p>'
