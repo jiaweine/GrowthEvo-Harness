@@ -78,6 +78,19 @@ class EventInput(RequestModel):
     properties: dict[str, str | int | float | bool] = Field(default_factory=dict, max_length=32)
 
 
+class IdentityInput(RequestModel):
+    namespace: str = Field(pattern=r"^[a-z][a-z0-9_-]{1,39}$")
+    # Opaque application identifier, not an email, telephone number or credential.
+    external_id: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}$")
+
+
+class IdentityEventInput(IdentityInput):
+    event_id: str = Field(pattern=KEY_PATTERN)
+    name: str = Field(min_length=2, max_length=80, pattern=r"^[a-zA-Z][a-zA-Z0-9_]*$")
+    occurred_at: AwareDatetime | None = None
+    properties: dict[str, str | int | float | bool] = Field(default_factory=dict, max_length=32)
+
+
 class CreativeInput(RequestModel):
     creative_id: str = Field(pattern=KEY_PATTERN)
     channel: Channel
