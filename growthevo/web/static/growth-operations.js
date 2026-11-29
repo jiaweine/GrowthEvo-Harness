@@ -60,7 +60,8 @@ function growthEditors(customers,segments,creatives,offers,experiments){
     '<div data-growth-panel="feedback" class="growth-editor-grid" hidden>'+
       growthForm('event','记录业务事件','仅记录实际发生的业务事件。事件 ID 由操作员提供，可用于安全重试。',growthIdField('event_id')+growthField('客户',growthSelect('customer_id',customersOptions,'required'))+growthEventField('name','事件名称')+growthJsonField('properties','事件属性 JSON'),'记录事件')+
       growthForm('identity-event','按外部身份记录事件','仅对已绑定且有效的身份记录实际事件；不自动关联历史。',growthIdField('event_id')+growthField('身份来源命名空间',growthInput('namespace','required pattern="[a-z][a-z0-9_\\-]{1,39}" maxlength="40" placeholder="例如 web_device"'))+growthField('外部不透明 ID',growthInput('external_id','required minlength="8" maxlength="128" autocomplete="off"'))+growthEventField('name','事件名称')+growthJsonField('properties','事件属性 JSON'),'记录关联事件')+
-      growthForm('evidence','离线策略证据','仅查询非模拟证据；证据不足时不允许推广。',growthField('目标动作',growthSelect('target_action_id',['NO_TREATMENT','free_shipping','coupon_10','push_reminder','email_guide'].map(x=>'<option>'+x+'</option>').join(''))),'查看证据')+'</div></section>';
+      growthForm('evidence','离线策略证据','仅查询非模拟证据；证据不足时不允许推广。',growthField('目标动作',growthSelect('target_action_id',['NO_TREATMENT','free_shipping','coupon_10','push_reminder','email_guide'].map(x=>'<option>'+x+'</option>').join(''))),'查看证据')+
+      growthForm('contrast','增量效果诊断','同一展示位置、已确认曝光的 IPS 对照比较；不表示已验证因果效果。',growthField('治疗动作',growthSelect('target_action_id',['free_shipping','coupon_10','push_reminder','email_guide'].map(x=>'<option>'+x+'</option>').join('')))+growthField('展示位置',growthInput('placement','required maxlength="100" minlength="2" value="growth_workspace"'))+growthField('决策时购买分层',growthSelect('stratum','<option value="all">全部</option><option value="no_purchase_90d">近90天无购买</option><option value="single_purchase_90d">近90天单次购买</option><option value="repeat_purchase_90d">近90天重复购买</option>')),'比较不干预组')+'</div></section>';
 }
 function growthPayload(kind,form,creatives){
   const d=new FormData(form), val=k=>String(d.get(k)||'').trim(), num=k=>Number(val(k));
@@ -95,12 +96,22 @@ function growthPayload(kind,form,creatives){
     case 'profile':return ['customers/'+growthKey(val('customer_id'))];
     case 'segment-preview':return ['segments/'+growthKey(val('segment_id'))+'/preview'];
     case 'report':return ['experiments/'+growthKey(val('experiment_id'))+'/report'];
+    case 'contrast':return ['personalization/contrast-evidence?'+new URLSearchParams({target_action_id:val('target_action_id'),placement:val('placement'),stratum:val('stratum')}).toString()];
     case 'evidence':return ['personalization/offline-evidence?target_action_id='+growthKey(val('target_action_id'))];
     default:throw Error('未知业务操作');
   }
 }
 let growthSelectedTab='customer';
 let growthSelectedCustomer='';
+function growthContrastMarkup(result){
+  const labels={diagnostic_only:'仅诊断 · 禁止自动推广',insufficient_evidence:'成熟证据不足',insufficient_overlap:'分配概率支持不足'};
+  const number=v=>typeof v==='number'&&Number.isFinite(v)?v.toFixed(2):'—';
+  const e=result.estimate;
+  return '<div class="people-actions">'+peopleStatus(labels[result.status]||'无法评估',e?'':'warning')+'</div>'+
+    '<dl class="people-kv">'+[['成熟支持样本',result.matured_supported_units],['动作 / 对照样本',result.target_units+' / '+result.control_units],['动作 / 对照有效样本量',number(result.target_ess)+' / '+number(result.control_ess)],['无支持 / 弱重叠',result.unsupported_units+' / '+result.weak_overlap_units],['未成熟 / 缺少历史特征',result.immature_units+' / '+result.missing_feature_context_units]].map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>'+
+    (e?'<dl class="people-kv">'+[['IPS 动作值',number(e.target_ips_rate*100)+'%'],['IPS 对照值',number(e.control_ips_rate*100)+'%'],['观测诊断差（百分点）',number(e.difference_pp)],['近似 95% 区间（百分点）',e.approximate_95_interval_pp.map(number).join(' ~ ')]].map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>':'<p>当前没有满足证据门槛的估计。</p>')+
+    '<p>仅基于首次确认曝光及 7 天购买观察窗。曝光选择、交叉干预和真实随机分配仍需独立验证；非 CATE、非已验证因果增量，不允许自动推广。</p>';
+}
 function bindGrowthEditors(creatives,offers,refresh){
   const view=$('#view');
   const showTab=id=>{
@@ -126,7 +137,7 @@ function bindGrowthEditors(creatives,offers,refresh){
       const [path,body]=growthPayload(form.dataset.growthForm,form,creatives);
       const result=body===undefined?await api('/api/growth/'+path):await growthPost(path,body);
       if(!form.isConnected||state.route!=='growthOps')return;
-      status.textContent=JSON.stringify(result,null,2);
+      if(form.dataset.growthForm==='contrast')status.innerHTML=growthContrastMarkup(result);else status.textContent=JSON.stringify(result,null,2);
       if(body!==undefined){toast('后端已确认保存');await refresh('已保存：'+path+' · '+JSON.stringify(result).slice(0,400));}
     }catch(error){if(form.isConnected)status.textContent='操作失败：'+(error?.message||String(error))}
     finally{button.disabled=false}
@@ -369,7 +380,7 @@ function peopleDetailMarkup(profile,segments){
  activity:peopleTimeline(activity),
  segments:peopleTable(segmentNames,[['人群名称',x=>x.name],['人群 ID',x=>x.id],['当前匹配规则',x=>x.rule]])+'<p>按当前属性、行为时间窗与价值规则计算，并非历史入群记录；匹配不等于授权。</p>',
  experiments:'<h3>分组记录</h3>'+peopleTable(profile.experiments,[['实验',x=>x.experiment_id],['分组',x=>x.variant],['分配时间',x=>peopleDate(x.assigned_at)]])+'<h3>实际记录的曝光</h3>'+peopleTable(peopleLatest(profile.exposures||[]),[['实验',x=>x.experiment_id],['分组',x=>x.variant],['位置',x=>x.surface],['时间',x=>peopleDate(x.occurred_at)]])+'<p>分组和曝光不等于增量收益。</p>',
- decisions:'<h3>个体化决策历史</h3>'+peopleTable(peopleLatest(profile.decisions||[]),[['动作',x=>x.action_id],['分配概率',x=>Number.isFinite(x.propensity)?(x.propensity*100).toFixed(1)+'%':'—'],['展示位置',x=>x.placement],['已确认曝光',x=>x.exposure_confirmed],['时间',x=>peopleDate(x.created_at)],['请求 ID',x=>x.request_id]])+'<p>观察性个体化策略；不是已验证的个人因果增量。</p>',
+ decisions:'<h3>个体化决策历史</h3>'+peopleTable(peopleLatest(profile.decisions||[]),[['动作',x=>x.action_id],['分配概率',x=>Number.isFinite(x.propensity)?(x.propensity*100).toFixed(1)+'%':'—'],['展示位置',x=>x.placement],['决策时特征分层',x=>({no_purchase_90d:'近90天无购买',single_purchase_90d:'近90天单次购买',repeat_purchase_90d:'近90天重复购买'})[x.feature_context?.purchase_stratum]||'未记录'],['已确认曝光',x=>x.exposure_confirmed],['时间',x=>peopleDate(x.created_at)],['请求 ID',x=>x.request_id]])+'<p>观察性个体化策略；不是已验证的个人因果增量。</p>',
  delivery:'<h3>旅程任务</h3>'+peopleTable(peopleLatest(profile.jobs||[]),[['旅程',x=>x.journey_id],['任务',x=>x.job_id],['到期时间',x=>peopleDate(x.due_at)],['状态',x=>x.status]])+'<h3>投递记录</h3>'+peopleTable(peopleLatest(profile.deliveries),[['渠道',x=>x.channel],['状态',x=>x.status],['任务 ID',x=>x.delivery_id],['来源',x=>x.synthetic?'模拟':'业务']])+'<p>queued 不等于实际送达；仅独立渠道回执可验证送达。</p>'
  };
  return '<div class="people-profile-head"><div class="people-identity"><div class="people-avatar" aria-hidden="true">'+esc(c.customer_id.slice(0,2).toUpperCase())+'</div><div><p class="people-eyebrow">客户档案 / CUSTOMER 360</p><h2>'+esc(c.customer_id)+'</h2><div class="people-actions">'+peopleConsent(c)+peopleSource(c)+'</div></div></div><button type="button" class="secondary" id="people-edit">编辑画像</button></div>'+
