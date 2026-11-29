@@ -207,10 +207,10 @@ async function growthOperationsPage(message=''){
     }catch(error){if(message)message.textContent='操作失败：'+(error?.message||'未知原因')}
     finally{button.disabled=false}
   };
-  $('[data-activate-journey]').forEach(button=>button.onclick=e=>{
+  $$('[data-activate-journey]').forEach(button=>button.onclick=e=>{
     if(window.confirm('激活旅程？后续匹配事件可生成任务，但此页面不会向外部渠道提交。'))runAction(button,()=>growthPost('journeys/'+growthKey(button.dataset.activateJourney)+'/activate',{}));
   });
-  $('[data-stop-journey]').forEach(button=>button.onclick=e=>runAction(e.currentTarget,()=>
+  $$('[data-stop-journey]').forEach(button=>button.onclick=e=>runAction(e.currentTarget,()=>
     api('/api/growth/journeys/'+encodeURIComponent(e.currentTarget.dataset.stopJourney)+'/stop',{
       method:'POST',body:JSON.stringify({})
     })));
