@@ -135,12 +135,12 @@ GrowthEvo 的研究基础涵盖异质性处理效应、反事实策略评估、�
 <table>
 <tr>
 <td width="33%" align="center"><h2>13.98M</h2><sub>Criteo Uplift v2.1 源数据记录</sub></td>
-<td width="33%" align="center"><h2>+0.94 pp</h2><sub>整体人群增量访问</sub></td>
-<td width="33%" align="center"><h2>+9.38 pp</h2><sub>选定 Top 10% 人群增量访问</sub></td>
+<td width="33%" align="center"><h3>+0.94 pp</h3><sub>整体人群增量访问</sub></td>
+<td width="33%" align="center"><h3>+9.38 pp</h3><sub>选定 Top 10% 人群增量访问</sub></td>
 </tr>
 </table>
 
-该结果来自公开 Criteo 数据的固定训练、验证和最终留出协议。指标为相对不干预的绝对访问概率增量，不是客户实际营收、线上营销效果或未来收益保证。
+该结果来自 Criteo Uplift v2.1 的 **13,979,592** 条源记录，遵循固定训练、验证和最终留出协议。指标为相对不干预的绝对访问概率增量，不是客户实际营收、线上营销效果或未来收益保证。
 
 [查看 Criteo 评估原始记录](benchmarks/targeting/results/criteo-v2.1-visit-top10/7ac26a5a/README.md) · [查看 Open Bandit Dataset 评估](benchmarks/ope/results/obd-full-all-random-to-bts/7d538cea/README.md)
 
