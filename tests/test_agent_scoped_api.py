@@ -267,10 +267,15 @@ def test_growth_evolution_api_keeps_growth_and_operator_candidates_separate(auth
         })
         assert response.status_code == 201, response.text
         assert client.post(analyze, headers=alice, json={"comparison_id": prefix}).status_code == 409
+        query = "?status=finalized&origin=observed"
+        assert prefix not in {r["comparison_id"] for r in client.get(comparisons + query, headers=alice).json()["items"]}
         now += timedelta(days=37)
         response = client.post(comparisons + "/" + prefix + "/finalize", headers=alice)
         assert response.status_code == 200, response.text
         assert response.json()["report"]["status"] == "insufficient_evidence"
+        assert prefix in {r["comparison_id"] for r in client.get(comparisons + query, headers=alice).json()["items"]}
+        assert prefix not in {r["comparison_id"] for r in client.get(comparisons + query, headers=bob).json()["items"]}
+        assert client.get(comparisons + "?status=invalid", headers=alice).status_code == 422
         assert client.post(analyze, headers=bob, json={"comparison_id": prefix}).status_code == 404
         result = client.post(analyze, headers=alice, json={"comparison_id": prefix})
         assert result.status_code == 201, result.text
