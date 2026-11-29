@@ -114,6 +114,7 @@ jobs:
           }finally{ws.close();}
           JS
           kill "$browser_pid" 2>/dev/null || true
+          node --experimental-strip-types scripts/mobile_customer_api_smoke.mjs
           if ! grep -q 'id="growth-smoke-result">GROWTH_BROWSER_SMOKE_PASS' /tmp/growth-browser.html; then
             grep -o 'GROWTH_BROWSER_SMOKE_FAIL[^<]*' /tmp/growth-browser.html || true
             cat /tmp/growth-browser-api.log
