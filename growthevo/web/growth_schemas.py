@@ -20,6 +20,7 @@ class CustomerInput(RequestModel):
 
 
 class CustomerUpdate(RequestModel):
+    expected_revision: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     attributes: dict[str, str | int | float | bool] | None = Field(
         default=None, max_length=32,
     )
