@@ -159,6 +159,10 @@
     contrast.requestSubmit();
     await wait(()=>contrast.querySelector('[data-growth-result]').textContent.includes('成熟证据不足'),'contrast diagnostic did not render');
     assert(contrast.querySelector('[data-growth-result]').textContent.includes('当前没有满足证据门槛的估计'),'insufficient evidence rendered a false estimate');
+    const shadow=fill('shadow-uplift',{target_action_id:'free_shipping',placement:'browser_'+suffix});
+    shadow.requestSubmit();
+    await wait(()=>shadow.querySelector('[data-growth-result]').textContent.includes('成熟训练或留出证据不足'),'shadow uplift did not render');
+    assert(shadow.querySelector('[data-growth-result]').textContent.includes('没有满足验证门槛的策略估计'),'shadow uplift showed unsupported estimate');
     finish('GROWTH_BROWSER_SMOKE_PASS');
   })().catch(error=>finish('GROWTH_BROWSER_SMOKE_FAIL: '+error.message)),0));
 })();
