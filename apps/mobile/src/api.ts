@@ -38,6 +38,16 @@ function normalizeApiBase(value: string | undefined): string {
 const configuredBase = process.env.EXPO_PUBLIC_GROWTHEVO_API;
 const base = normalizeApiBase(configuredBase);
 const REQUEST_TIMEOUT_MS = 10_000;
+let sessionAccessToken: string | null = null;
+
+// Optional externally obtained short-lived OIDC access token; memory only.
+export function setSessionAccessToken(value: string | null): void {
+  const next = value?.trim() || null;
+  if (next && (!base.startsWith("https://") || /\s/.test(next) || next.length > 16384)) {
+    throw new Error("访问令牌仅允许通过 HTTPS API 使用，且不能包含空白字符");
+  }
+  sessionAccessToken = next;
+}
 
 export function getApiBase(): string {
   return base;
@@ -59,6 +69,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   try {
     const headers = new Headers(init?.headers ?? {});
     if (!headers.has("Accept")) headers.set("Accept", "application/json");
+    if (sessionAccessToken) headers.set("Authorization", "Bearer " + sessionAccessToken);
     if (typeof init?.body === "string" && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
     }
