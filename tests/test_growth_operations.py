@@ -828,3 +828,100 @@ def test_observed_rfm_currency_completeness_and_value_audiences(monkeypatch):
     now += timedelta(days=100)
     assert service.profile(customer)["value_features"]["lifecycle"] == "no_purchase_90d"
     assert service.segment_preview("rfm_repeat")["size"] == 0
+
+
+def test_identity_binding_resolution_and_versioned_features(monkeypatch):
+    from datetime import timedelta
+    from growthevo.web import growth_ops
+    from growthevo.web.growth_store import GrowthMissing
+
+    now = datetime(2026, 1, 10, tzinfo=timezone.utc)
+    monkeypatch.setattr(growth_ops, "_now", lambda: now)
+    fake = _FakeStore()
+    service = GrowthOperations(fake, "test")
+    for customer in ("identity_customer", "identity_other"):
+        service.create("customers", customer, {
+            "customer_id": customer, "attributes": {}, "consent": False,
+        })
+    key = "device_opaque_123"
+    binding = service.bind_identity("identity_customer", "web_device", key)
+    assert key not in str(binding)
+    assert binding["status"] == "active"
+    assert service.bind_identity("identity_customer", "web_device", key) == binding
+    assert service.resolve_identity("web_device", key) == binding
+    with pytest.raises(GrowthConflict):
+        service.bind_identity("identity_other", "web_device", key)
+    with pytest.raises(GrowthMissing):
+        service.revoke_identity("identity_other", binding["binding_id"])
+    assert service.bind_identity("identity_other", "crm_customer", key)["customer_id"] == "identity_other"
+    payload = {"event_id": "identity_purchase", "name": "purchase",
+               "properties": {"amount": 25, "currency": "USD"}, "occurred_at": None}
+    with pytest.raises(GrowthConflict, match="predates"):
+        service.ingest_identity_event("web_device", key, {
+            **payload, "occurred_at": (now - timedelta(days=1)).isoformat(),
+        })
+    result = service.ingest_identity_event("web_device", key, payload)
+    assert result["event"]["customer_id"] == "identity_customer"
+    assert result["event"]["identity_binding_id"] == binding["binding_id"]
+    assert result["new_enrollments"] == 0
+    assert service.ingest_identity_event("web_device", key, payload)["deduplicated"]
+    with pytest.raises(GrowthConflict):
+        service.ingest_identity_event("crm_customer", key, payload)
+    profile = service.profile("identity_customer")
+    snapshot = service.feature_snapshot("identity_customer")
+    assert snapshot["feature_version"] == "observed-v1"
+    assert profile["value_features"] == snapshot["value_features"]
+    assert profile["behavior_features"] == snapshot["behavior_features"]
+    assert snapshot["value_features"]["purchase_events_90d"] == 1
+    assert profile["customer"]["consent"] is False
+    assert len(profile["identities"]) == 1
+    assert service.profile("identity_other")["events"] == []
+    assert service.revoke_identity("identity_customer", binding["binding_id"])["status"] == "revoked"
+    with pytest.raises(GrowthMissing):
+        service.resolve_identity("web_device", key)
+    with pytest.raises(GrowthMissing):
+        service.ingest_identity_event("web_device", key, payload)
+    with pytest.raises(GrowthConflict):
+        service.bind_identity("identity_customer", "web_device", key)
+    assert len(service.profile("identity_customer")["events"]) == 1
+    fake.seed()
+    with pytest.raises(GrowthConflict, match="synthetic"):
+        service.bind_identity("demo_customer_01", "web_device", "device_synthetic")
+
+
+def test_identity_postgres_scope_and_concurrent_binding():
+    database_url = os.getenv("GROWTHEVO_TEST_DATABASE_URL")
+    if not database_url:
+        pytest.skip("requires PostgreSQL in persistence CI")
+    from concurrent.futures import ThreadPoolExecutor
+    from growthevo.web.persistence import PostgresStore
+    from growthevo.web.growth_store import GrowthMissing
+
+    store = PostgresStore(database_url, seed_reference=False)
+    scope = "identity-scope-" + uuid4().hex
+    try:
+        service = GrowthOperations(GrowthStore(store), scope)
+        other_scope = GrowthOperations(GrowthStore(store), scope + "-other")
+        for ops in (service, other_scope):
+            for customer in ("identity_a", "identity_b"):
+                ops.create("customers", customer, {
+                    "customer_id": customer, "attributes": {}, "consent": False,
+                })
+
+        def bind(customer):
+            try:
+                return service.bind_identity(customer, "app_device", "shared_opaque_123")
+            except GrowthConflict:
+                return None
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(bind, ("identity_a", "identity_b")))
+        active = [row for row in results if row is not None]
+        assert len(active) == 1
+        with pytest.raises(GrowthMissing):
+            other_scope.resolve_identity("app_device", "shared_opaque_123")
+        separate = other_scope.bind_identity("identity_b", "app_device", "shared_opaque_123")
+        assert separate["binding_id"] != active[0]["binding_id"]
+        assert service.resolve_identity("app_device", "shared_opaque_123") == active[0]
+    finally:
+        store.close()
