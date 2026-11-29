@@ -409,3 +409,32 @@ body.sidebar-collapsed .brand-name:after{color:#e3fcfa}
 .people-meta{display:grid;gap:4px;color:var(--muted);overflow-wrap:anywhere}
 @media(max-width:1350px){.people-workspace{grid-template-columns:minmax(0,1fr)}.people-directory #people-list{max-height:350px;overflow:auto}}
 @media(max-width:600px){.people-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.people-detail-grid{grid-template-columns:1fr}.people-attr-row{grid-template-columns:minmax(0,1fr) 82px}.people-timeline li{grid-template-columns:12px minmax(0,1fr)}.people-timeline time{grid-column:2}.people-directory,.people-detail{padding:12px}.people-row{min-height:64px}}
+
+
+/* Growth evidence controls use the same Nightfall form and focus treatment. */
+.growth-evolution-panel{margin-top:16px;min-width:0}
+.growth-evolution-panel .field{display:grid;gap:7px;margin:12px 0}
+.growth-evolution-panel .field label{display:block;font-size:12px;color:#a3b5ca}
+.growth-evolution-panel .field input,.growth-evolution-panel .field select,.growth-evolution-panel .field textarea{display:block;width:100%;min-width:0;box-sizing:border-box;min-height:40px;padding:9px 12px;border:1px solid #34445a;border-radius:8px;background:#111a29;color:#eef5ff;font:inherit;font-size:13px}
+.growth-evolution-panel .field label select,.growth-evolution-panel .field label textarea{margin-top:7px}
+.growth-evolution-panel .field textarea{resize:vertical;min-height:88px}
+.growth-evolution-panel input::placeholder,.growth-evolution-panel textarea::placeholder{color:#8ca0b7;opacity:1}
+.growth-evolution-panel :is(input,select,textarea,button):focus-visible{outline:2px solid #68e4e0;outline-offset:2px}
+.growth-evolution-panel .growth-evolution-source-row{display:flex;gap:10px;align-items:stretch}
+.growth-evolution-panel .growth-evolution-source-row input{flex:1}
+.growth-evolution-panel .growth-evolution-source-row button{flex-shrink:0}
+#growth-evolution-picker{padding:12px;border:1px solid #34445a;border-radius:10px;background:#111a29;display:grid;gap:8px}
+#growth-evolution-picker[hidden]{display:none}
+#growth-evolution-picker .evo-policy-note{margin:0 0 4px}
+.growth-evolution-option{display:grid;gap:5px;text-align:left;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.growth-evolution-option strong{font-size:13px}
+.growth-evolution-option span{font-size:12px;color:#a3b5ca}
+.growth-evolution-pagination{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;color:#a3b5ca;font-size:12px}
+#growth-evolution-results{display:grid;gap:8px;margin-top:12px}
+#growth-evolution-results button{white-space:normal;text-align:left;overflow-wrap:anywhere}
+#growth-evolution-detail:not(:empty){margin-top:12px}
+.growth-evolution-panel .evo-head{flex-wrap:wrap}
+.growth-evolution-panel .evo-head>div{min-width:0;overflow-wrap:anywhere}
+.growth-evolution-panel .evo-problem{overflow-wrap:anywhere;font-size:12px}
+.growth-evolution-panel input[type=checkbox]{accent-color:#68e4e0}
+@media(max-width:600px){.growth-evolution-panel .growth-evolution-source-row{flex-direction:column}.growth-evolution-panel .evo-action-row button{flex:1 1 auto}}
