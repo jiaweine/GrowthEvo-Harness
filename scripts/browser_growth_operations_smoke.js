@@ -6,7 +6,7 @@
       if (condition()) return;
       await new Promise(resolve => setTimeout(resolve, 40));
     }
-    throw Error(message);
+    throw Error(message+' | view: '+(document.querySelector('#view')?.textContent||'').slice(0,600));
   };
   const assert = (condition,message) => { if (!condition) throw Error(message); };
   const finish = message => {
@@ -84,11 +84,13 @@
     const search=document.querySelector('#people-search');
     search.value=customer;
     search.dispatchEvent(new Event('input',{bubbles:true}));
+    await wait(()=>document.querySelector('[data-people-id="'+customer+'"]'),'server-side customer search failed');
     const row=document.querySelector('[data-people-id="'+customer+'"]');
     assert(row,'customer missing from filtered directory');
     row.click();
     await wait(()=>document.querySelector('#people-edit'),'profile failed to load');
     assert(document.querySelector('#people-detail').textContent.includes(customer),'wrong profile');
+    assert(document.querySelector('#people-detail-body').textContent.includes('近期行为特征'),'observed features missing');
     document.querySelector('[data-people-tab="activity"]').click();
     assert(document.querySelector('#people-detail-body').textContent.includes('browser_signup'),'profile missing event timeline');
     document.querySelector('[data-people-tab="delivery"]').click();
@@ -107,6 +109,9 @@
     assert(verified.customer.attributes.browser_verified===true,'typed attribute not persisted');
     assert(verified.customer.consent===false,'consent changed unexpectedly');
     assert(verified.jobs.some(j=>j.journey_id===journey),'profile API missing scoped job');
+    assert(verified.behavior_features.events_7d>=1,'recent recorded events missing');
+    document.querySelector('#people-open-growth').click();
+    await wait(()=>document.querySelector('#growth-customer')?.value===customer,'profile customer was not preselected in operations');
     finish('GROWTH_BROWSER_SMOKE_PASS');
   })().catch(error=>finish('GROWTH_BROWSER_SMOKE_FAIL: '+error.message)),0));
 })();
