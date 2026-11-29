@@ -7,8 +7,10 @@ Channel actions create *intent* records; they do not claim external delivery.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation, localcontext
 from hashlib import sha256
 import json
+import re
 from typing import Any
 
 from .growth_store import GrowthConflict, GrowthMissing, GrowthStore
@@ -44,21 +46,101 @@ def _observed_events(customer: dict[str, Any], events: list[dict[str, Any]],
             and (at := datetime.fromisoformat(e["occurred_at"])) <= now]
 
 
+def _value_features(customer: dict[str, Any], events: list[dict[str, Any]],
+                    now: datetime) -> dict[str, Any]:
+    """Descriptive RFM signals from recorded purchase events, not a revenue ledger."""
+    purchases = [(at, e) for e in events if e["name"] == "purchase"
+                 and bool(e.get("synthetic")) == bool(customer.get("synthetic"))
+                 and (at := datetime.fromisoformat(e["occurred_at"])) <= now]
+    latest = max((at for at, _ in purchases), default=None)
+    recent = [e for at, e in purchases if at >= now - timedelta(days=90)]
+    amounts: dict[str, Decimal] = {}
+    valid = 0
+    # Only explicit nonnegative numeric amounts and explicit uppercase currency
+    # codes count. Do not guess currency or silently treat missing as zero.
+    with localcontext() as ctx:
+        ctx.prec = 40
+        for event in recent:
+            properties = event.get("properties") or {}
+            raw, currency = properties.get("amount"), properties.get("currency")
+            if type(raw) not in (int, float) or not isinstance(currency, str):
+                continue
+            if re.fullmatch(r"[A-Z]{3}", currency) is None:
+                continue
+            try:
+                amount = Decimal(str(raw))
+            except (InvalidOperation, ValueError):
+                continue
+            if not amount.is_finite() or not 0 <= amount <= Decimal("1000000000000"):
+                continue
+            # Bound input precision, not currency-specific rounding.
+            if amount.as_tuple().exponent < -6:
+                continue
+            amounts[currency] = amounts.get(currency, Decimal(0)) + amount
+            valid += 1
+    if latest is None:
+        stage = "no_recorded_purchase"
+    elif not recent:
+        stage = "no_purchase_90d"
+    elif len(recent) == 1:
+        stage = "single_purchase_90d"
+    else:
+        stage = "repeat_purchase_90d"
+    return {
+        "as_of": _iso(now), "window_days": 90,
+        "source": "synthetic" if customer.get("synthetic") else "observed",
+        "causal_claim": False,
+        "lifecycle": stage,
+        "last_purchase_at": _iso(latest) if latest else None,
+        "recency_days": (now - latest).days if latest else None,
+        "purchase_events_90d": len(recent),
+        "amount_records_90d": valid,
+        "missing_amount_records_90d": len(recent) - valid,
+        "amount_status": ("no_purchase" if not recent else "complete" if valid == len(recent)
+                          else "partial" if valid else "unavailable"),
+        "recorded_amounts_90d": [
+            {"currency": currency, "amount": format(amount, "f")}
+            for currency, amount in sorted(amounts.items())
+        ],
+    }
+
+
 def _matches(tx: Any, customer: dict[str, Any], segment: dict[str, Any], *,
              now: datetime | None = None,
              events: list[dict[str, Any]] | None = None) -> bool:
     if not all(customer["attributes"].get(k) == v for k, v in segment["equals"].items()):
         return False
     rule = segment.get("behavior")
-    if rule is None:
+    value_rule = segment.get("value_rule")
+    if rule is None and value_rule is None:
         return True
     now = now or _now()
     if events is None:
         events = tx.for_customer("events", customer["customer_id"])
-    since = now - timedelta(days=rule["window_days"])
-    count = sum(at >= since and name == rule["event_name"]
-                for at, name in _observed_events(customer, events, now))
-    return count >= rule["count"] if rule["operator"] == "at_least" else count <= rule["count"]
+    if rule is not None:
+        since = now - timedelta(days=rule["window_days"])
+        count = sum(at >= since and name == rule["event_name"]
+                    for at, name in _observed_events(customer, events, now))
+        matches = count >= rule["count"] if rule["operator"] == "at_least" else count <= rule["count"]
+        if not matches:
+            return False
+    if value_rule is None:
+        return True
+    value = _value_features(customer, events, now)
+    metric = value_rule["metric"]
+    if metric == "recorded_amount_90d":
+        # Missing data cannot establish a monetary threshold, even for at_most.
+        if value["amount_status"] != "complete":
+            return False
+        amount = next((row["amount"] for row in value["recorded_amounts_90d"]
+                       if row["currency"] == value_rule["currency"]), None)
+        actual = Decimal(amount) if amount is not None else None
+    else:
+        actual = value[metric]
+    if actual is None:
+        return False
+    threshold = Decimal(str(value_rule["threshold"]))
+    return actual >= threshold if value_rule["operator"] == "at_least" else actual <= threshold
 
 
 def _journey_block_reason(tx: Any, customer: dict[str, Any],
@@ -159,6 +241,7 @@ class GrowthOperations:
                 "events": events,
                 "behavior_features": features,
                 "behavior_tags": tags,
+                "value_features": _value_features(customer, events, now),
                 "revision": _customer_revision(customer),
                 "segments": [s["segment_id"] for s in tx.all("segments") if _matches(tx, customer, s, now=now, events=events)],
                 "experiments": tx.for_customer("assignments", customer_id),
