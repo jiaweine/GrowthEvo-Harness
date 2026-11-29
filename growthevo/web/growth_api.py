@@ -12,6 +12,7 @@ from growthevo.agent_os.journal import principal_scope
 from .growth_channels import ChannelConfigurationError, ChannelWebhook
 from .growth_ops import GrowthOperations
 from .growth_personalization import ContextualPersonalizer
+from .growth_uplift import ShadowUpliftEvaluator
 from .growth_schemas import (
     CreativeInput, CustomerInput, CustomerUpdate, DeliveryReceiptInput, EventInput,
     ExperimentInput, ExposureInput, JourneyInput, OfferInput, ProcessDueInput,
@@ -170,6 +171,19 @@ def growth_router(store: GrowthStore | None, *, production: bool,
             raise HTTPException(status_code=403, detail="synthetic evidence unavailable in production")
         return personalizer(request).contrast_evidence(
             target_action_id, placement, stratum=stratum, synthetic=synthetic,
+        )
+
+    @router.get("/personalization/shadow-uplift")
+    def shadow_uplift(
+        request: Request, target_action_id: str,
+        placement: str = Query(default="growth_workspace", min_length=2, max_length=100),
+        synthetic: bool = False,
+    ) -> dict[str, Any]:
+        if production and synthetic:
+            raise HTTPException(status_code=403, detail="synthetic evidence unavailable in production")
+        operations = context(request)
+        return ShadowUpliftEvaluator(operations.store, operations.scope).evaluate(
+            target_action_id, placement, synthetic=synthetic,
         )
 
     @router.get("/experiments")
