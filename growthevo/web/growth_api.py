@@ -16,7 +16,7 @@ from .growth_schemas import (
     CreativeInput, CustomerInput, CustomerUpdate, DeliveryReceiptInput, EventInput,
     ExperimentInput, ExposureInput, JourneyInput, OfferInput, ProcessDueInput,
     PersonalizationInput, PersonalizationExposureInput,
-    SegmentInput,
+    SegmentInput, IdentityInput, IdentityEventInput,
 )
 from .growth_store import GrowthStore
 
@@ -69,6 +69,28 @@ def growth_router(store: GrowthStore | None, *, production: bool,
     @router.get("/customers/{customer_id}")
     def profile(customer_id: str, request: Request) -> dict[str, Any]:
         return context(request).profile(customer_id)
+
+    @router.get("/customers/{customer_id}/features")
+    def customer_features(customer_id: str, request: Request) -> dict[str, Any]:
+        return context(request).feature_snapshot(customer_id)
+
+    @router.post("/customers/{customer_id}/identities", status_code=201)
+    def bind_identity(customer_id: str, value: IdentityInput,
+                      request: Request) -> dict[str, Any]:
+        return context(request).bind_identity(customer_id, value.namespace, value.external_id)
+
+    @router.post("/customers/{customer_id}/identities/{binding_id}/revoke")
+    def revoke_identity(customer_id: str, binding_id: str, request: Request) -> dict[str, Any]:
+        return context(request).revoke_identity(customer_id, binding_id)
+
+    @router.post("/identities/resolve")
+    def resolve_identity(value: IdentityInput, request: Request) -> dict[str, Any]:
+        return context(request).resolve_identity(value.namespace, value.external_id)
+
+    @router.post("/events/by-identity", status_code=201)
+    def ingest_identity_event(value: IdentityEventInput, request: Request) -> dict[str, Any]:
+        data = value.model_dump(mode="json", exclude={"namespace", "external_id"})
+        return context(request).ingest_identity_event(value.namespace, value.external_id, data)
 
     @router.get("/events")
     def events(request: Request) -> list[dict[str, Any]]:
