@@ -97,3 +97,48 @@ export function approve(
     body: JSON.stringify({ decision, note: "Reviewed from GrowthEvo Mobile" }),
   });
 }
+
+
+export type Customer = {
+  customer_id: string; attributes: Record<string, string | number | boolean>;
+  consent: boolean; synthetic: boolean; created_at: string; updated_at?: string;
+};
+export type CustomerDirectory = {
+  items: Customer[]; matched: number; offset: number; limit: number; read_only: boolean;
+  counts: { total: number; authorized: number; observed: number; synthetic: number };
+};
+export type GrowthRecord = Record<string, unknown>;
+export type CustomerProfile = {
+  customer: Customer; revision: string; as_of: string; feature_version: string;
+  events: GrowthRecord[]; segments: string[]; experiments: GrowthRecord[];
+  exposures: GrowthRecord[]; decisions: GrowthRecord[]; personalization_exposures: GrowthRecord[];
+  jobs: GrowthRecord[]; deliveries: GrowthRecord[]; identities: GrowthRecord[];
+  behavior_tags: string[];
+  behavior_features: { last_event_at: string | null; events_7d: number; events_30d: number; purchase_events_30d: number };
+  activity_series: { date: string; events: number; purchases: number }[];
+  value_features: {
+    lifecycle: string; recency_days: number | null; purchase_events_90d: number;
+    amount_records_90d: number; missing_amount_records_90d: number; amount_status: string;
+    recorded_amounts_90d: { currency: string; amount: string }[];
+  };
+};
+export type GrowthSegment = { segment_id: string; name: string };
+export function getCustomerDirectory(query: { q: string; origin: "all" | "observed" | "synthetic"; consent?: boolean; offset: number; limit: number }, signal?: AbortSignal) {
+  const params = new URLSearchParams({ q: query.q, origin: query.origin, offset: String(query.offset), limit: String(query.limit) });
+  if (query.consent !== undefined) params.set("consent", String(query.consent));
+  return request<CustomerDirectory>("/api/growth/customer-directory?" + params.toString(), { signal });
+}
+export function getCustomerProfile(id: string, signal?: AbortSignal) {
+  return request<CustomerProfile>("/api/growth/customers/" + encodeURIComponent(id), { signal });
+}
+export function getGrowthSegments(signal?: AbortSignal) {
+  return request<GrowthSegment[]>("/api/growth/segments", { signal });
+}
+export function createCustomer(customer_id: string, attributes: Customer["attributes"], consent: boolean) {
+  return request<Customer>("/api/growth/customers", { method: "POST", body: JSON.stringify({ customer_id, attributes, consent }) });
+}
+export function updateCustomer(id: string, attributes: Customer["attributes"], consent: boolean, expected_revision: string) {
+  return request<Customer>("/api/growth/customers/" + encodeURIComponent(id) + "/update", {
+    method: "POST", body: JSON.stringify({ attributes, consent, expected_revision }),
+  });
+}
