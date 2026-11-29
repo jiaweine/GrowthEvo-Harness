@@ -41,7 +41,7 @@
     await wait(()=>form('customer')&&document.querySelector('#view').dataset.renderedRoute==='growthOps','growth workspace did not render');
     const suffix=Date.now().toString(36);
     const id=name=>'browser_'+name+'_'+suffix;
-    const customer=id('customer'),segment=id('segment'),behaviorSegment=id('behavior_segment'),creative=id('creative'),offer=id('offer'),journey=id('journey'),experiment=id('exp'),event=id('event');
+    const customer=id('customer'),segment=id('segment'),behaviorSegment=id('behavior_segment'),valueSegment=id('value_segment'),creative=id('creative'),offer=id('offer'),journey=id('journey'),experiment=id('exp'),event=id('event');
     await save('customer',{customer_id:customer,attributes:JSON.stringify({browser_cohort:suffix}),consent:'true'},'customers');
     await save('segment',{segment_id:segment,name:'Browser cohort',equals:JSON.stringify({browser_cohort:suffix})},'segments');
     const preview=fill('segment-preview',{segment_id:segment});
@@ -50,6 +50,9 @@
     await save('segment',{segment_id:behaviorSegment,name:'Recent signup audience',equals:JSON.stringify({browser_cohort:suffix}),behavior_event:'browser_signup',behavior_window:'7',behavior_operator:'at_least',behavior_count:'1'},'segments');
     const before=await api('/api/growth/segments/'+behaviorSegment+'/preview');
     assert(before.size===0,'behavior group must not match before event');
+    await save('segment',{segment_id:valueSegment,name:'Recent USD purchaser',equals:JSON.stringify({browser_cohort:suffix}),value_metric:'recorded_amount_90d',value_operator:'at_least',value_threshold:'25',value_currency:'USD'},'segments');
+    const valueBefore=await api('/api/growth/segments/'+valueSegment+'/preview');
+    assert(valueBefore.size===0,'value audience must not match without purchase records');
     tab('assets');
     await save('creative',{creative_id:creative,channel:'email',title:'Browser welcome',body:'Welcome to our workspace'},'creatives');
     await save('offer',{offer_id:offer,name:'Browser discount',amount:'10',max_redemptions:'100'},'offers');
@@ -76,6 +79,10 @@
     await wait(()=>document.querySelector('[data-activate-journey="'+journey+'"]'),'stop button did not work');
     const stopped=await api('/api/growth/deliveries');
     assert(stopped.some(d=>d.customer_id===customer&&d.journey_id===journey&&d.status==='suppressed'),'queued delivery not suppressed');
+    tab('feedback');
+    await save('event',{event_id:id('purchase'),customer_id:customer,name:'purchase',properties:JSON.stringify({amount:35,currency:'USD'})},'events');
+    const valueAfter=await api('/api/growth/segments/'+valueSegment+'/preview');
+    assert(valueAfter.customer_ids.includes(customer),'value audience did not match recorded purchase');
     tab('experiment');
     await save('experiment',{experiment_id:experiment,name:'Browser experiment',metric_event:'browser_purchase',control_weight:'30',window_days:'7'},'experiments');
     const experiments=await api('/api/growth/experiments');
@@ -96,6 +103,9 @@
     await wait(()=>document.querySelector('#people-edit'),'profile failed to load');
     assert(document.querySelector('#people-detail').textContent.includes(customer),'wrong profile');
     assert(document.querySelector('#people-detail-body').textContent.includes('近期行为特征'),'observed features missing');
+    assert(document.querySelector('#people-detail-body').textContent.includes('RFM · 购买价值特征'),'RFM features missing');
+    assert(document.querySelector('#people-detail-body').textContent.includes('USD'),'recorded currency missing');
+    assert(document.querySelector('#people-detail-body').textContent.includes('近 90 天单次购买'),'observed lifecycle missing');
     assert(document.querySelector('#people-detail-body').textContent.includes('近 7 天活跃'),'dynamic activity tag missing');
     document.querySelector('[data-people-tab="segments"]').click();
     assert(document.querySelector('#people-detail-body').textContent.includes('Recent signup audience'),'behavior audience missing from profile');
@@ -118,6 +128,7 @@
     assert(verified.customer.consent===false,'consent changed unexpectedly');
     assert(verified.jobs.some(j=>j.journey_id===journey),'profile API missing scoped job');
     assert(verified.behavior_features.events_7d>=1,'recent recorded events missing');
+    assert(verified.value_features.recorded_amounts_90d.some(r=>r.currency==='USD'&&Number(r.amount)===35),'persisted RFM amount mismatch');
     document.querySelector('#people-open-growth').click();
     await wait(()=>document.querySelector('#growth-customer')?.value===customer&&document.querySelector('[data-growth-tab="feedback"]')?.getAttribute('aria-pressed')==='true','profile customer was not preselected in operations');
     finish('GROWTH_BROWSER_SMOKE_PASS');
