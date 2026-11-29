@@ -191,3 +191,28 @@ def test_shadow_registry_scope_and_review_conflict(authenticated_factory, monkey
         assert reviewed.json()["report_digest"] == report["report_digest"]
         assert client.post(path + "/" + version + "/review", headers=alice, json=review).status_code == 409
         assert client.get(path + "/" + version, headers=alice).json()["serving_enabled"] is False
+
+
+def test_shadow_comparison_api_rejects_unreviewed_and_foreign_versions(authenticated_factory, monkeypatch):
+    from uuid import uuid4
+
+    url = os.getenv("GROWTHEVO_TEST_DATABASE_URL", "").strip()
+    if not url:
+        pytest.skip("requires PostgreSQL")
+    create_app, alice, bob, _ = authenticated_factory
+    monkeypatch.setenv("GROWTHEVO_DATABASE_URL", url)
+    prefix = "cmp_" + uuid4().hex[:12]
+    versions = "/api/growth/personalization/shadow-versions"
+    comparisons = "/api/growth/personalization/shadow-comparisons"
+    with TestClient(create_app()) as client:
+        for version in (prefix + "_base", prefix + "_candidate"):
+            response = client.post(versions, headers=alice, json={
+                "version_id": version, "target_action_id": "free_shipping", "placement": prefix,
+            })
+            assert response.status_code == 201, response.text
+        payload = {"comparison_id": prefix, "champion_version": prefix + "_base",
+                   "challenger_version": prefix + "_candidate"}
+        assert client.post(comparisons, headers=alice, json=payload).status_code == 409
+        assert client.post(comparisons, headers=bob, json=payload).status_code == 404
+        assert client.get(comparisons + "/" + prefix, headers=alice).status_code == 404
+        assert client.post(comparisons + "/" + prefix + "/finalize", headers=bob).status_code == 404
