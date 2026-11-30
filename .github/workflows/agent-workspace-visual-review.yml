@@ -1,0 +1,112 @@
+name: Agent OS visual acceptance
+on:
+  push:
+    branches: [docs/agent-workspace-visual-review]
+    paths: ['.github/workflows/agent-workspace-visual-review.yml']
+permissions:
+  contents: read
+jobs:
+  capture:
+    if: github.ref == 'refs/heads/docs/agent-workspace-visual-review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    services:
+      postgres:
+        image: postgres:17.11@sha256:e31e3d5327d1806f6177827c9710643e4f35f7ab3f14d26d05332753d3e95ee0
+        env:
+          POSTGRES_USER: growthevo
+          POSTGRES_PASSWORD: growthevo-ci
+          POSTGRES_DB: growthevo_ci
+        ports: ['55432:5432']
+        options: >-
+          --health-cmd "pg_isready -U growthevo -d growthevo_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.13"
+      - name: Prepare actual browser and product
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+          fc-cache -f
+          python -m pip install -e '.[web]'
+      - name: Capture actual Agent OS screens
+        env:
+          GROWTHEVO_MODE: api
+          GROWTHEVO_BROWSER_FIXTURE: '1'
+          GROWTHEVO_DATABASE_URL: postgresql://growthevo:growthevo-ci@127.0.0.1:55432/growthevo_ci
+        run: |
+          set -euo pipefail
+          python scripts/serve_agent_browser_fixture.py >/tmp/agent-visual-api.log 2>&1 &
+          api_pid=$!
+          trap 'kill "$api_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8767/api/ready >/dev/null; then break; fi
+            sleep .5
+          done
+          curl -fsS http://127.0.0.1:8767/api/ready
+          chrome="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          "$chrome" --headless=new --no-sandbox --disable-dev-shm-usage --remote-debugging-address=127.0.0.1 --remote-debugging-port=9223 --user-data-dir="$(mktemp -d)" --window-size=1536,1024 'http://127.0.0.1:8767/#agent' >/tmp/agent-visual-chrome.log 2>&1 &
+          timeout 100 node --experimental-websocket --input-type=module <<'JS'
+          import {mkdirSync,writeFileSync} from 'node:fs';
+          const output='docs/assets/product/agent-workspace-review';
+          mkdirSync(output,{recursive:true});
+          const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+          let target;
+          for(let i=0;i<120;i++){try{target=(await (await fetch('http://127.0.0.1:9223/json/list')).json()).find(t=>t.type==='page'&&t.url.includes('8767'));if(target)break;}catch{}await sleep(250);}
+          if(!target)throw Error('browser target unavailable');
+          const ws=new WebSocket(target.webSocketDebuggerUrl);
+          await new Promise((r,j)=>{ws.addEventListener('open',r,{once:true});ws.addEventListener('error',j,{once:true});});
+          let id=0;
+          const call=(method,params={})=>new Promise((resolve,reject)=>{const n=++id;const fn=e=>{const m=JSON.parse(e.data);if(m.id!==n)return;ws.removeEventListener('message',fn);m.error?reject(Error(m.error.message)):resolve(m.result);};ws.addEventListener('message',fn);ws.send(JSON.stringify({id:n,method,params}));});
+          const evaluate=async expression=>{const r=await call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(JSON.stringify(r.exceptionDetails));return r.result.value;};
+          const wait=async (condition,label)=>{for(let i=0;i<150;i++){try{if(await evaluate(condition))return;}catch{}await sleep(100);}throw Error(label);};
+          const fonts={};
+          async function shot(name,condition){
+            await wait(condition,name);
+            await evaluate('document.fonts.ready.then(()=>true)');
+            await sleep(450);
+            const {root}=await call('DOM.getDocument');
+            const {nodeId}=await call('DOM.querySelector',{nodeId:root.nodeId,selector:'.brand-subtitle'});
+            const result=await call('CSS.getPlatformFontsForNode',{nodeId});
+            if(!result.fonts.some(f=>/Noto Sans CJK/i.test(f.familyName)&&f.glyphCount>=5))throw Error('missing Chinese glyphs');
+            fonts[name]=result.fonts;
+            const {data}=await call('Page.captureScreenshot',{format:'png',fromSurface:true});
+            const bytes=Buffer.from(data,'base64');if(bytes.length<10000)throw Error('invalid screenshot');
+            writeFileSync(output+'/'+name+'.png',bytes);
+          }
+          try{
+            await call('Page.enable');await call('DOM.enable');await call('CSS.enable');
+            await call('Emulation.setDeviceMetricsOverride',{width:1536,height:1024,deviceScaleFactor:1,mobile:false});
+            await wait("typeof runtimeAvailability!=='undefined' && runtimeAvailability==='ready' && !!document.querySelector('.aw-shell')",'Agent runtime');
+            await shot('desktop-workspace',"!!document.querySelector('.agent-onboarding') && !!document.querySelector('#aw-run-list')");
+            await evaluate("document.querySelector('#agent-input').value='AGENT_BROWSER_visual_draft';document.querySelector('#agent-form').requestSubmit();true");
+            await wait("!agentRequestController && !!document.querySelector('[data-agent-run-status=needs_consent]')",'authorization checkpoint');
+            await evaluate("document.querySelector('[data-agent-inspect]').click();true");
+            await shot('desktop-inspector',"!!document.querySelector('#aw-resume-run')");
+            await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+            await evaluate("document.querySelector('#aw-close-context').click();setAwPanel('history',false);true");
+            await shot('mobile-task',"getComputedStyle(document.querySelector('#aw-history-panel')).display==='none' && getComputedStyle(document.querySelector('#aw-context-panel')).display==='none'");
+            await evaluate("document.querySelector('#aw-history-toggle').click();true");
+            await shot('mobile-history',"getComputedStyle(document.querySelector('#aw-history-panel')).display!=='none'");
+            await evaluate("document.querySelector('[data-aw-run]').click();true");
+            await shot('mobile-inspector',"getComputedStyle(document.querySelector('#aw-context-panel')).display!=='none' && !!document.querySelector('#aw-resume-run')");
+            writeFileSync(output+'/capture.json',JSON.stringify({source_commit:process.env.GITHUB_SHA,product_commit:'ec8fdccdf6b87a3e58062b71d735f5173488a5ba',mode:'isolated API + PostgreSQL; deterministic model fixture',viewports:{desktop:[1536,1024],mobile_web:[390,844]},rendered_chinese_fonts:fonts,note:'actual Chromium UI; no production model or real customer data'},null,2)+'\n');
+          }finally{ws.close();}
+          JS
+      - name: Store verified captures on review branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/assets/product/agent-workspace-review
+          git commit -m "docs: real Agent workspace desktop and mobile web visual acceptance"
+          git push origin HEAD:refs/heads/docs/agent-workspace-visual-review
+      - name: Diagnostics
+        if: failure()
+        run: tail -n 100 /tmp/agent-visual-api.log /tmp/agent-visual-chrome.log || true
