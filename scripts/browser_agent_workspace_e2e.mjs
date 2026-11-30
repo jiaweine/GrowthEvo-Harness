@@ -49,7 +49,15 @@ try{
   await evaluate("go('agent')");
   await wait("!!document.querySelector('#aw-run-list') && !document.querySelector('#aw-run-list').textContent.includes('读取服务端任务')","history directory");
   assert.equal((await api("/api/campaigns")).filter(c=>c.name===draftGoal).length,0);
-  await evaluate("document.querySelector('#agent-draft-consent').checked=false; document.querySelector('#agent-input').value="+JSON.stringify(draftGoal)+"; document.querySelector('#agent-form').requestSubmit();true");
+  // Editing an authorized prompt revokes the grant; even a programmatic replacement
+  // without an input event must not authorize a different task at submission.
+  await evaluate("document.querySelector('#agent-input').value='原始授权目标';document.querySelector('#agent-draft-consent').click();true");
+  assert.equal(await evaluate("document.querySelector('#agent-draft-consent').checked"),true);
+  await evaluate("document.querySelector('#agent-input').value='修改后的目标';document.querySelector('#agent-input').dispatchEvent(new Event('input',{bubbles:true}));true");
+  assert.equal(await evaluate("document.querySelector('#agent-draft-consent').checked"),false);
+  await evaluate("document.querySelector('#agent-draft-consent').click();true");
+  assert.equal(await evaluate("document.querySelector('#agent-draft-consent').checked"),true);
+  await evaluate("document.querySelector('#agent-input').value="+JSON.stringify(draftGoal)+"; document.querySelector('#agent-form').requestSubmit();true");
   await wait("!!document.querySelector('[data-agent-progress]') && !!agentActiveRunId","live committed checkpoint before first response");
   assert.equal(await evaluate("agentActiveRunId.length"),35);
   await wait("!!document.querySelector('[data-agent-run-status=needs_consent]') && !agentRequestController","real authorization checkpoint");
