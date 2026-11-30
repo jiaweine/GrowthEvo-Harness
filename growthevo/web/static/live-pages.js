@@ -98,7 +98,7 @@ harness=async function liveHarness(){
       +'<tbody>'+body+'</tbody></table></div>'
       :emptyState('还没有真实运行记录','在执行模式中输入目标，完成运行后这里会记录实际结果。'));
   bindProductActions();
-  $('[data-resume-run]').forEach(button=>button.onclick=async()=>{const id=button.dataset.resumeRun;await go('agent');await inspectAgentWorkspaceRun(id);});
+  $$('[data-resume-run]').forEach(button=>button.onclick=async()=>{const id=button.dataset.resumeRun;await go('agent');await inspectAgentWorkspaceRun(id);});
   $$('[data-cancel-run]').forEach(button=>button.onclick=async()=>{
     button.disabled=true;
     try{await api('/api/agent/runs/'+encodeURIComponent(button.dataset.cancelRun)+'/cancel',{method:'POST'});await harness();}
