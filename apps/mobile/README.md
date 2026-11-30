@@ -72,6 +72,16 @@ EXPO_PUBLIC_GROWTHEVO_API=http://YOUR-LAN-IP:8765 npm run ios
 
 **Transport security:** Cleartext HTTP is accepted only in development builds. Production builds require `EXPO_PUBLIC_GROWTHEVO_API` to be explicitly configured with an HTTPS API endpoint and fails closed when it is missing or insecure.实际业务模式的数据库、认证与部署配置见[部署指南](../../docs/SELF_HOSTING.md)。
 
+## Android 原生构建
+
+使用 JDK 17（设置 `JAVA_HOME`）以及 Android SDK Platform 36、Build Tools 36.0.0、NDK 27.1.12297006、CMake 3.22.1。设置 `ANDROID_HOME` 指向 SDK 安装目录。项目提供与 CI 一致的实际 debug APK 构建命令（在 `apps/mobile` 目录运行）：
+
+```bash
+EXPO_PUBLIC_GROWTHEVO_API=http://YOUR-LAN-IP:8765 bash scripts/build-android-debug.sh
+```
+
+默认构建 arm64-v8a 与 x86_64；CI 使用 x86_64 验证模拟器编译。此脚本仅生成开发调试 APK，不是已签名生产发布包。
+
 ## 工程与验证
 
 Expo SDK 57 · React 19.2.x · React Native 0.86.x · TypeScript 6.x。依赖补丁更新保持 SDK 兼容；跨版本升级应作为完整的 Expo SDK 迁移处理。应用版本维持统一的 GrowthEvo 1.0.0 产品标识。
