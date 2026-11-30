@@ -26,12 +26,19 @@ function storeWorkspaceSession(){
   current.nodes=document.createDocumentFragment();
   while(body.firstChild)current.nodes.appendChild(body.firstChild);
   current.draft=input?.value||'';
+  current.mode=agentModeIndex;
+  current.plan={metric:$('#agent-plan-metric')?.value||'incremental_profit',budget:$('#agent-plan-budget')?.value||'',guardrails:$('#agent-plan-guardrails')?.value||''};
 }
 function restoreWorkspaceSession(next){
   agentWorkspaceActive=next.id;
   const body=$('#agent-body'),input=$('#agent-input');
   if(next.nodes){body.replaceChildren(next.nodes);next.nodes=null;}else renderAgent();
   if(input)input.value=next.draft||'';
+  agentModeIndex=next.mode===1?1:0;
+  $('#agent-mode').textContent=AGENT_MODES[agentModeIndex]+'⌄';
+  $('#agent-plan-metric').value=next.plan?.metric||'incremental_profit';
+  $('#agent-plan-budget').value=next.plan?.budget||'';
+  $('#agent-plan-guardrails').value=next.plan?.guardrails||'';
   const consent=$('#agent-draft-consent');if(consent)consent.checked=false;
   body.scrollTop=body.scrollHeight;
   agentWorkspaceThreads();updateAgentWorkspaceMode();
@@ -60,7 +67,7 @@ function recordAgentWorkspacePrompt(goal){
   agentWorkspaceThreads();
 }
 function clearAgentWorkspaceSession(){
-  awHistoryEpoch++;awDetailEpoch++;awRunId=null;
+  awHistoryEpoch++;awDetailEpoch++;awRunId=null;awRunFilter='all';
   agentWorkspaceSessions.splice(0,agentWorkspaceSessions.length,{id:1,title:'当前会话',nodes:null,draft:''});
   agentWorkspaceActive=agentWorkspaceCounter=1;
   const body=$('#agent-body'),input=$('#agent-input'),consent=$('#agent-draft-consent');
@@ -71,11 +78,11 @@ function clearAgentWorkspaceSession(){
 function updateAgentWorkspaceMode(){
   const mode=$('#aw-mode'),hint=$('#aw-mode-hint'),consent=$('#agent-draft-consent'),label=consent?.closest('label');
   const strategy=agentModeIndex===1;
-  const options=$('#agent-plan-options');if(options)options.hidden=!strategy;
-  if(mode){mode.textContent=strategy?'策略模式 ▾':'执行模式 ▾';mode.setAttribute('aria-label',strategy?'当前策略模式，切换执行模式':'当前执行模式，切换策略模式');mode.disabled=Boolean(agentRequestController);}
+  const options=$('#agent-plan-options');if(options){options.hidden=!strategy;options.querySelectorAll('input,select,textarea').forEach(control=>control.disabled=!strategy||Boolean(agentRequestController)||agentCancelPending);}
+  if(mode){mode.textContent=strategy?'策略模式 ▾':'执行模式 ▾';mode.setAttribute('aria-label',strategy?'当前策略模式，切换执行模式':'当前执行模式，切换策略模式');mode.disabled=Boolean(agentRequestController)||agentCancelPending;}
   if(hint)hint.textContent=useDemo?'演示模式 · 不调用真实模型':strategy?'生成建议与实验方案，不执行工具':'读取工作区、调用受控工具，写入草案需单次授权';
   if(label)label.hidden=strategy||useDemo;
-  if(consent){if(strategy||useDemo)consent.checked=false;consent.disabled=strategy||useDemo||Boolean(agentRequestController);}
+  if(consent){if(strategy||useDemo)consent.checked=false;consent.disabled=strategy||useDemo||Boolean(agentRequestController)||agentCancelPending;}
   const runtime=$('#aw-runtime');if(runtime){runtime.textContent=$('.online-text')?.textContent||'连接待确认';runtime.title=$('.online-text')?.title||'';}
 }
 function setAwPanel(name,show){
