@@ -154,7 +154,7 @@ This page is the single implementation-status and acceptance-boundary summary. D
 | --- | --- |
 | Product and interaction | [Product surface](product_surface.md), [Design system](DESIGN_SYSTEM.md), [Growth operations](GROWTH_OPERATIONS.md), [Mobile](../apps/mobile/README.md) |
 | Agent and model runtime | [Agent OS, execution and planning](AGENT_OPERATING_SYSTEM.md), [Provider runtime](llm_provider_runtime.md), [LLM proposal plane](llm_proposal_plane.md) |
-| Algorithms and architecture | [Algorithm specification](ALGORITHM.md), [Runtime architecture](ARCHITECTURE.md), [Research directions](FRONTIER_2026.md) |
+| Algorithms and architecture | [Algorithm specification](ALGORITHM.md), [Runtime architecture](ARCHITECTURE.md), [Research foundations and frontier literature](FRONTIER_2026.md) |
 | Evidence and experiments | [Real-world benchmarks](REAL_WORLD_BENCHMARKS.md), [Evidence acceptance](EVIDENCE_ACCEPTANCE.md), [Research rerun policy](RESEARCH_RERUN_POLICY.md), [Locked OPE](LOCKED_OPE_RUN.md), [Locked targeting](LOCKED_TARGETING_RUN.md), [OBD export](OBD_ISOLATED_EXPORT.md) |
 | Deployment | [Self-hosting](SELF_HOSTING.md), [Deployment architecture](deployment_architecture.md), [Authentication](authentication.md), [Persistence](durable_persistence.md), [Performance testing](performance_testing.md) |
 | Release and governance | [Release checklist](RELEASE_CHECKLIST.md), [Repository governance](repository_governance_audit.md), [Promotion authority](governed_promotion_authority.md) |

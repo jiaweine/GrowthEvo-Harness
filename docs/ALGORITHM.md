@@ -405,7 +405,7 @@ Candidate backends include:
 
 The common contract preserves chronological state construction, action identity, reward timing, next-state semantics, truncation metadata, and planner credit boundaries.
 
-For literature and external adapters, see [research directions](FRONTIER_2026.md). For independent evidence and promotion, see [benchmark governance](REAL_WORLD_BENCHMARKS.md).
+For peer-reviewed foundations, frontier literature, explicit implementation relationships and external adapters, see [the canonical research map](FRONTIER_2026.md). For independent evidence and promotion, see [benchmark governance](REAL_WORLD_BENCHMARKS.md).
 
 ## Implementation map
 

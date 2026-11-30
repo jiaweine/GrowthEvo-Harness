@@ -6,6 +6,8 @@ Notable GrowthEvo-Harness changes are recorded here. The current development lin
 
 ### Product maintenance
 
+- Redesign the existing README around product value, quick start, system boundaries, locked benchmark evidence and a linked research foundation table; extend the canonical literature map with peer-reviewed references and explicit implementation/reproduction distinctions.
+
 - Consolidate duplicate completion, canonical algorithm stack and strategy planning documents into the existing implementation status, algorithm and Agent OS specifications. Keep one documentation map and preserve accepted evidence unchanged.
 
 - Keep stable GrowthEvo product names, routes and source paths; update existing implementations rather than copying numbered generations.

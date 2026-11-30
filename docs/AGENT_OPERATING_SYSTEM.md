@@ -158,11 +158,11 @@ GROWTHEVO_AGENT_BENCHMARK_SHA256=<sha256-of-the-exact-file-bytes>
 | [OpenAI Agents SDK Sessions](https://openai.github.io/openai-agents-python/sessions/) 及[官方会话源码](https://github.com/openai/openai-agents-python/blob/main/docs/sessions/index.md) | 持续上下文与存储解耦；会话编号本身不是授权 | 未引入其 SDK，也未把运行编号当身份 |
 | [Microsoft Durable Agents](https://learn.microsoft.com/en-us/azure/durable-task/sdks/durable-agents-microsoft-agent-framework) | 持久化状态、检查点恢复、避免重复已完成操作 | 未实现 Azure Durable Task 的分布式调度器 |
 | [LangGraph Persistence](https://docs.langchain.com/oss/python/langgraph/persistence) | 把检查点与普通聊天记录区分，显式暂停和恢复 | 未引入第二套工作流框架 |
-| [Reflexion，NeurIPS 2023](https://github.com/noahshinn/reflexion) | 用执行反馈指导后续改进 | 没有在线更新模型权重 |
+| [Reflexion，NeurIPS 2023](https://proceedings.neurips.cc/paper_files/paper/2023/hash/1b44b878bb782e6954cd888628510e90-Abstract-Conference.html) | 用执行反馈指导后续改进 | 没有在线更新模型权重 |
 | [SWE-agent，NeurIPS 2024](https://proceedings.neurips.cc/paper_files/paper/2024/hash/5a7c947568c1b1328ccc5230172e1e7c-Abstract-Conference.html) | 为智能体设计受控工具接口，使用环境反馈 | 没有复现论文性能或开放任意电脑控制 |
 | [DSPy，ICLR 2024](https://proceedings.iclr.cc/paper_files/paper/2024/hash/f1cf02ce09757f57c3b93c0db83181e0-Abstract-Conference.html) | 明确指标、保留评估任务、对照验证后再采用变化 | 没有把自述改进作为测量结果 |
 
-这些资料指导工程设计，不是本项目性能的背书。现有签名证据和生产推广治理见 [推广清单](promotion_evidence_manifest.md)、[线上灰度推广](online_canary_promotion.md)；后续应接入这些权威校验，不应再建一个绕过它们的批准入口。
+这些资料指导工程设计，不是本项目性能的背书。正式学术文献、出版类型及对应代码统一维护在[研究文献与实现映射](FRONTIER_2026.md)，包括 ReAct、WebArena、SOAR 与因果决策基础；不将工程框架文档当作同行评审论文。现有签名证据和生产推广治理见 [推广清单](promotion_evidence_manifest.md)、[线上灰度推广](online_canary_promotion.md)；后续应接入这些权威校验，不应再建一个绕过它们的批准入口。
 
 ## 验证
 
