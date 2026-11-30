@@ -68,7 +68,9 @@ EXPO_PUBLIC_GROWTHEVO_API=http://YOUR-LAN-IP:8765 npm run android
 EXPO_PUBLIC_GROWTHEVO_API=http://YOUR-LAN-IP:8765 npm run ios
 ```
 
-本地 HTTP 仅允许开发构建；不要将未认证的本地服务暴露到公网。实际业务模式的数据库、认证与部署配置见[部署指南](../../docs/SELF_HOSTING.md)。
+本地 HTTP 仅允许开发构建；不要将未认证的本地服务暴露到公网。
+
+**Transport security:** Cleartext HTTP is accepted only in development builds. Production requires an explicitly configured HTTPS API endpoint and fails closed when it is missing or insecure.实际业务模式的数据库、认证与部署配置见[部署指南](../../docs/SELF_HOSTING.md)。
 
 ## 工程与验证
 
