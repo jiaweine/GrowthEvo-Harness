@@ -181,7 +181,7 @@ function setAgentBusy(busy){
   const form=$('#agent-form');
   const submit=$('#agent-form button[type="submit"]');
   if(form)form.classList.toggle('is-busy',busy);
-  for(const id of ['agent-mode','agent-attach','agent-voice','agent-draft-consent']){const control=document.getElementById(id);if(control)control.disabled=busy;}
+  for(const id of ['agent-mode','agent-attach','agent-voice','agent-draft-consent','agent-plan-metric','agent-plan-budget','agent-plan-guardrails']){const control=document.getElementById(id);if(control)control.disabled=busy;}
   if(typeof updateAgentWorkspaceMode==='function')updateAgentWorkspaceMode();
   if(!submit)return;
   submit.disabled=agentCancelPending;
@@ -348,6 +348,14 @@ function agentStepOutcomeLabel(step){
   if(step.ui_confirmation==='failed')return '浏览器报告失败';
   return AGENT_OUTCOME_LABELS[String(step.outcome||'')]||'已记录';
 }
+function agentStepContext(step){
+  const parts=[];
+  if(step.section)parts.push('读取 '+String(step.section));
+  if(step.draft?.id)parts.push('草案 '+String(step.draft.id)+' · '+String(step.draft.status||'已记录'));
+  if(step.navigation)parts.push('页面 '+String(step.navigation));
+  if(step.ui_command)parts.push('控件 '+String(step.ui_command));
+  return parts.join(' · ');
+}
 function agentOperationMessage(status,message){
   const messages={
     awaiting_ui_confirmation:'服务端已校验操作请求，正在等待浏览器执行并报告界面结果。',
@@ -376,7 +384,7 @@ async function renderAgentOperation(result,signal,confirm=true){
   const details=steps.map((step,index)=>{
     const label=AGENT_TOOL_LABELS[String(step.tool||'')]||'受控操作';
     const outcome=agentStepOutcomeLabel(step);
-    return '<li><span>'+esc(String(index+1))+'. '+esc(label)+'</span><small>'+esc(outcome)+'</small></li>';
+    return '<li><div><span>'+esc(String(index+1))+'. '+esc(label)+'</span>'+(agentStepContext(step)?'<small class="agent-step-context">'+esc(agentStepContext(step))+'</small>':'')+'</div><small>'+esc(outcome)+'</small></li>';
   }).join('');
   target.insertAdjacentHTML('beforeend',
     '<div class="chat-row agent-plan-row"><div class="chat-avatar agent">✦</div><div>'
@@ -465,6 +473,9 @@ async function stopActiveAgentRequest(){
 function resetAgentIdentity(){
   agentIdentityEpoch++;agentModeIndex=0;
   if($('#agent-mode'))$('#agent-mode').textContent='执行模式⌄';
+  if($('#agent-plan-budget'))$('#agent-plan-budget').value='';
+  if($('#agent-plan-guardrails'))$('#agent-plan-guardrails').value='';
+  if($('#agent-plan-metric'))$('#agent-plan-metric').value='incremental_profit';
   agentRequestController?.abort('identity_changed');
   agentRequestController=null;agentActiveRunId=null;agentCancelPending=false;
   if(typeof clearAgentWorkspaceSession==='function')clearAgentWorkspaceSession();
@@ -498,6 +509,15 @@ async function submitAgentPrompt(event){
   if(goal.length<3||goal.length>4000){toast('请输入 3–4000 字符的明确任务指令');return;}
   const draftPermission=agentModeIndex===0&&Boolean($('#agent-draft-consent')?.checked);
   if($('#agent-draft-consent'))$('#agent-draft-consent').checked=false;
+  const strategyMode=agentModeIndex===1;
+  let planInput=null;
+  if(strategyMode){
+    const budget=$('#agent-plan-budget'),raw=budget?.value.trim()||'';
+    const budgetLimit=raw===''?null:Number(raw);
+    const guardrails=($('#agent-plan-guardrails')?.value||'').split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
+    if((budget?.validity.badInput)||(budgetLimit!==null&&(!Number.isFinite(budgetLimit)||budgetLimit<0))||guardrails.some(v=>v.length>128)||guardrails.length>64){toast('请检查预算和风险约束格式');return;}
+    planInput={goal,primary_metric:$('#agent-plan-metric')?.value||'incremental_profit',guardrails,budget_limit:budgetLimit};
+  }
   if(typeof recordAgentWorkspacePrompt==='function')recordAgentWorkspacePrompt(goal);
   appendAgentMessage('user',goal);
   input.value='';
@@ -514,11 +534,10 @@ async function submitAgentPrompt(event){
   setAgentBusy(true);
   const pending=appendAgentPending();
   try{
-    const strategyMode=agentModeIndex===1;
     let result=await api(strategyMode?'/api/agent/plan':'/api/agent/run',{
       method:'POST',
       body:JSON.stringify(strategyMode
-        ? {goal,primary_metric:'incremental_profit',guardrails:[]}
+        ? planInput
         : {goal,allow_draft_writes:draftPermission}),
       signal:controller.signal,
       timeoutMs:strategyMode?AGENT_PLAN_TIMEOUT_MS:AGENT_RUN_TIMEOUT_MS,
