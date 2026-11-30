@@ -161,7 +161,7 @@ try{
   await evaluate("inspectAgentWorkspaceRun("+JSON.stringify(syncId)+")");
   await wait("!!document.querySelector('#aw-resume-run')","cross-device paused task inspector");
   assert.equal((await mobile.cancelAgent(syncId)).status,"cancelled");
-  await wait("document.querySelector('.aw-inspector-head strong')?.textContent==='已停止' && !document.querySelector('#aw-resume-run')","automatic cross-device cancellation update");
+  await wait("document.querySelector('.aw-inspector-head strong')?.textContent==='已取消' && !document.querySelector('#aw-resume-run')","automatic cross-device cancellation update");
   assert.equal((await api("/api/campaigns")).filter(c=>c.name===syncGoal).length,0);
   console.log("AGENT_WORKSPACE_POSTGRES_BROWSER_PASS",runId,cancelId,mobileId,syncId);
 }finally{ws.close()}
