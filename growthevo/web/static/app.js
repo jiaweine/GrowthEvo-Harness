@@ -412,10 +412,14 @@ async function continueAgentExecution(result,signal,allowDrafts=false){
     const confirmation=await renderAgentOperation(result,signal);
     if(confirmation?.status!=='ui_confirmed'||!confirmation.resumable)return confirmation||result;
     if(signal?.aborted)throw new DOMException('Cancelled','AbortError');
-    result=await api('/api/agent/runs/'+encodeURIComponent(agentActiveRunId)+'/resume',{
-      method:'POST',signal,timeoutMs:AGENT_RUN_TIMEOUT_MS,
-      body:JSON.stringify({allow_draft_writes:allowDrafts})
-    });
+    const row=appendAgentPending();
+    const stopProgress=watchAgentRun(agentActiveRunId,row,signal);
+    try{
+      result=await api('/api/agent/runs/'+encodeURIComponent(agentActiveRunId)+'/resume',{
+        method:'POST',signal,timeoutMs:AGENT_RUN_TIMEOUT_MS,
+        body:JSON.stringify({allow_draft_writes:allowDrafts})
+      });
+    }finally{stopProgress();row?.remove();}
   }
   await renderAgentOperation(result,signal,false);
   return result;
