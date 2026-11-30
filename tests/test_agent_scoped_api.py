@@ -316,3 +316,30 @@ def test_growth_evolution_api_keeps_growth_and_operator_candidates_separate(auth
         assert client.post(candidate_path + "/review", headers=alice, json=review).status_code == 409
         assert client.get("/api/evolution/candidates", headers=alice).json() == initial_operator
         assert client.get("/api/evolution/policy", headers=alice).json() == initial_policy
+
+
+def test_agent_request_correlation_cannot_overwrite_or_authorize_another_scope(authenticated_factory):
+    create_app, alice, bob, models = authenticated_factory
+    with TestClient(create_app()) as client:
+        assert client.post("/api/agent/request-id").status_code == 401
+        issued = client.post("/api/agent/request-id", headers=alice)
+        assert issued.status_code == 200
+        request_id = issued.json()["request_id"]
+        assert len(request_id) == 32
+        path = "/api/agent/runs/op_" + request_id
+        assert client.get(path + "/progress", headers=alice).status_code == 404
+        assert client.post("/api/agent/run", headers=alice,
+                           json={"goal": "检查任务", "request_id": "../invalid"}).status_code == 422
+        first = client.post("/api/agent/run", headers=alice,
+                            json={"goal": "检查活动", "request_id": request_id})
+        assert first.status_code == 200
+        assert first.json()["run_id"] == "op_" + request_id
+        assert client.get(path + "/progress", headers=bob).status_code == 404
+        repeated = client.post("/api/agent/run", headers=alice, json={
+            "goal": "不同的目标", "request_id": request_id, "allow_draft_writes": True
+        })
+        assert repeated.status_code == 409
+        assert len(models[0].contexts) == 2
+        assert client.get(path, headers=alice).json() == first.json()
+        assert client.post(path + "/cancel", headers=alice).json()["status"] == "cancelled"
+        assert client.get(path + "/progress", headers=alice).json()["status"] == "cancelled"
