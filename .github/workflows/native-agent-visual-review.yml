@@ -1,0 +1,212 @@
+name: Native Agent OS visual review
+on:
+  push:
+    branches: [docs/native-agent-visual-review]
+    paths: ['.github/workflows/native-agent-visual-review.yml', 'apps/mobile/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capture:
+    if: github.ref == 'refs/heads/docs/native-agent-visual-review'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    services:
+      postgres:
+        image: postgres:17.11@sha256:e31e3d5327d1806f6177827c9710643e4f35f7ab3f14d26d05332753d3e95ee0
+        env:
+          POSTGRES_USER: growthevo
+          POSTGRES_PASSWORD: growthevo-ci
+          POSTGRES_DB: growthevo_ci
+        ports: ['55432:5432']
+        options: >-
+          --health-cmd "pg_isready -U growthevo -d growthevo_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.12"
+      - name: Select JDK 17 and install Expo Android toolchain
+        run: |
+          set -euo pipefail
+          test -x "$JAVA_HOME_17_X64/bin/java"
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          printf 'JAVA_HOME=%s\n' "$JAVA_HOME" >> "$GITHUB_ENV"
+          printf '%s\n' "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+          java -version
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          test -d "$sdk"
+          manager="$(find "$sdk/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)"
+          test -x "$manager"
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+          printf '%s\n' "$(dirname "$manager")" "$sdk/platform-tools" "$sdk/emulator" >> "$GITHUB_PATH"
+          "$manager" 'platform-tools' 'emulator' 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.1.12297006' 'cmake;3.22.1'
+          test -x "$sdk/emulator/emulator"
+          test -x "$sdk/platform-tools/adb"
+      - name: Boot Android emulator
+        run: |
+          set -euxo pipefail
+          emulator="$ANDROID_HOME/emulator/emulator"
+          test -x "$emulator"
+          command -v adb
+          command -v avdmanager
+          command -v sdkmanager
+          # API 35 supports this app's minSdk; the compile/target SDK remains 36.
+          sdkmanager 'system-images;android-35;google_apis;x86_64'
+          avdmanager create avd --force --name growthevo-review --package 'system-images;android-35;google_apis;x86_64' --device pixel_6 <<< no
+          "$emulator" -version
+          "$emulator" -list-avds
+          acceleration=()
+          if [ -c /dev/kvm ]; then
+            sudo chmod a+rw /dev/kvm
+          fi
+          if ! "$emulator" -accel-check; then
+            echo "KVM unavailable; use software CPU emulation for this screenshot job."
+            acceleration=(-accel off)
+          fi
+          adb start-server
+          "$emulator" -avd growthevo-review -port 5554 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot "${acceleration[@]}" > /tmp/emulator.log 2>&1 &
+          emulator_pid=$!
+          for attempt in $(seq 1 180); do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              tail -n 100 /tmp/emulator.log
+              exit 1
+            fi
+            if [ "$(timeout 8 adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1 ]; then break; fi
+            sleep 3
+          done
+          test "$(timeout 10 adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb -s emulator-5554 shell wm size 1080x2340
+          adb -s emulator-5554 shell wm density 420
+          adb -s emulator-5554 shell input keyevent 82
+          adb -s emulator-5554 shell settings put global window_animation_scale 0
+          adb -s emulator-5554 shell settings put global transition_animation_scale 0
+          adb -s emulator-5554 shell settings put global animator_duration_scale 0
+      - name: Install product and build native Android debug app
+        env:
+          EXPO_PUBLIC_GROWTHEVO_API: http://127.0.0.1:8767
+          CI: '1'
+        run: |
+          set -euo pipefail
+          python -m pip install -e '.[web]'
+          cd apps/mobile
+          npm ci
+          npm run typecheck
+          npx expo prebuild --platform android --no-install
+          cd android
+          ./gradlew --version
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace -Dorg.gradle.java.home="$JAVA_HOME" -PreactNativeArchitectures=x86_64
+          test -s app/build/outputs/apk/debug/app-debug.apk
+      - name: Run native Agent app with isolated API and database
+        env:
+          EXPO_PUBLIC_GROWTHEVO_API: http://127.0.0.1:8767
+          CI: '1'
+        run: |
+          set -euo pipefail
+          GROWTHEVO_MODE=api GROWTHEVO_BROWSER_FIXTURE=1 GROWTHEVO_DATABASE_URL=postgresql://growthevo:growthevo-ci@127.0.0.1:55432/growthevo_ci python scripts/serve_agent_browser_fixture.py >/tmp/native-demo.log 2>&1 &
+          api=$!
+          (cd apps/mobile && npx expo start --localhost --port 8081) >/tmp/native-metro.log 2>&1 &
+          metro=$!
+          trap 'kill "$api" "$metro" 2>/dev/null || true' EXIT
+          for endpoint in http://127.0.0.1:8767/api/ready http://127.0.0.1:8081/status; do
+            for attempt in $(seq 1 60); do
+              if curl -fsS "$endpoint" >/dev/null; then break; fi
+              sleep 1
+            done
+            curl -fsS "$endpoint" >/dev/null
+          done
+          adb reverse tcp:8767 tcp:8767
+          adb reverse tcp:8081 tcp:8081
+          adb install -r apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          adb shell am start -n ai.growthevo.mobile/.MainActivity
+          python - <<'PY'
+          import json, os, re, struct, subprocess, time
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+
+          root = Path("docs/assets/product/native-agent-review")
+          root.mkdir(parents=True, exist_ok=True)
+
+          def adb(*args):
+              return subprocess.check_output(["adb", "-s", "emulator-5554", *args], timeout=30)
+
+          def nodes():
+              adb("shell", "uiautomator", "dump", "/sdcard/window.xml")
+              return list(ET.fromstring(adb("shell", "cat", "/sdcard/window.xml")).iter("node"))
+
+          def wait(label, timeout=180):
+              end = time.monotonic() + timeout
+              while time.monotonic() < end:
+                  try:
+                      for node in nodes():
+                          if label in node.get("text", "") or label in node.get("content-desc", ""):
+                              return node
+                  except (subprocess.CalledProcessError, subprocess.TimeoutExpired, ET.ParseError):
+                      pass
+                  time.sleep(2)
+              raise RuntimeError("Native UI label not visible: " + label)
+
+          def tap(label):
+              wait(label)
+              node = next((n for n in nodes() if n.get("text") == label or n.get("content-desc") == label), None)
+              if node is None:
+                  raise RuntimeError("Exact native UI target not found: " + label)
+              a,b,c,d = map(int, re.findall(r"\d+", node.attrib["bounds"]))
+              adb("shell", "input", "tap", str((a+c)//2), str((b+d)//2))
+
+          def capture(name, label):
+              wait(label)
+              time.sleep(.5)
+              payload = adb("exec-out", "screencap", "-p")
+              assert payload[:8] == b"\x89PNG\r\n\x1a\n"
+              assert struct.unpack(">II", payload[16:24]) == (1080, 2340)
+              (root / (name + ".png")).write_bytes(payload)
+              print("NATIVE_CAPTURE", name, len(payload))
+
+          tap("智能体")
+          capture("agent-task", "智能体工作台")
+          tap("任务指令")
+          adb("shell", "input", "text", "AGENT_BROWSER_native_visual_draft")
+          adb("shell", "input", "keyevent", "4")
+          tap("开始任务")
+          for _ in range(5):
+              adb("shell", "input", "swipe", "540", "1820", "540", "760", "500")
+              time.sleep(.7)
+              if any("需要授权" in n.get("text", "") for n in nodes()):
+                  break
+          capture("agent-consent", "需要授权")
+          tap("历史")
+          capture("agent-history", "服务端任务")
+          tap("能力")
+          capture("agent-tools", "当前服务端工具")
+          (root / "capture.json").write_text(json.dumps({
+              "source_commit": os.environ["GITHUB_SHA"],
+              "product_commit": "a6e9cacf208864b62f34cb74f2cd348c708023dc",
+              "platform": "Android native emulator",
+              "package": "ai.growthevo.mobile",
+              "mode": "isolated API + PostgreSQL, deterministic model fixture",
+              "viewport": [1080,2340],
+              "pages": ["agent-task","agent-consent","agent-history","agent-tools"],
+              "note": "Actual React Native debug app; no iOS or physical device capture."
+          }, ensure_ascii=False, indent=2) + "\n")
+          PY
+      - name: Commit captured native app screenshots
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/assets/product/native-agent-review
+          git commit -m "docs: actual Android native Agent OS screenshots"
+          git push origin HEAD:refs/heads/docs/native-agent-visual-review
+      - name: Print runtime diagnostics on failure
+        if: failure()
+        run: |
+          tail -n 100 /tmp/native-demo.log /tmp/native-metro.log /tmp/emulator.log 2>/dev/null || true
+          timeout 10 adb devices -l || true
+          timeout 15 adb -s emulator-5554 logcat -d -s ReactNativeJS AndroidRuntime 2>/dev/null | tail -n 100 || true
