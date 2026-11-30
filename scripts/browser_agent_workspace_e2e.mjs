@@ -33,7 +33,10 @@ async function wait(expression,label){
   throw Error("Timed out: "+label+"; "+String(await evaluate("document.querySelector('#view')?.innerText.slice(0,1100)")));
 }
 async function api(path){
-  const response=await fetch(base+path);
+  if(path!=="/api/campaigns"&&!/^\/api\/agent\/runs\/op_[a-f0-9]{16}(?:\/events)?$/.test(path))throw Error("Unexpected fixture API path");
+  const url=new URL("http://127.0.0.1:8767");
+  url.pathname=path;
+  const response=await fetch(url,{redirect:"error"});
   assert.ok(response.ok,path+": "+response.status);
   return response.json();
 }
