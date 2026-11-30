@@ -467,7 +467,7 @@ async function resumeAgentRun(runId,options={}){
   if(agentRequestController||agentCancelPending){toast('请先停止当前任务');return;}
   const controller=new AbortController(),identity=agentIdentityEpoch;
   const allowDrafts=options.allowDrafts===true;
-  if($('#agent-draft-consent'))$('#agent-draft-consent').checked=false;
+  clearAgentDraftConsent();
   agentRequestController=controller;agentActiveRunId=runId;setAgentBusy(true);
   const pendingRow=appendAgentPending();
   const stopProgress=watchAgentRun(runId,pendingRow,controller.signal);
@@ -544,6 +544,23 @@ function demoNavigationTarget(goal){
   return null;
 }
 
+// A consent checkbox authorizes the exact task text, not the next arbitrary prompt.
+let agentAuthorizedGoal=null;
+function clearAgentDraftConsent(){
+  agentAuthorizedGoal=null;
+  const consent=$('#agent-draft-consent');if(consent)consent.checked=false;
+}
+function bindAgentDraftConsent(){
+  const input=$('#agent-input'),consent=$('#agent-draft-consent');
+  if(!input||!consent)return;
+  input.addEventListener('input',clearAgentDraftConsent);
+  consent.addEventListener('change',()=>{
+    const goal=input.value.trim();
+    if(consent.checked&&agentModeIndex===0&&!useDemo&&!agentRequestController&&goal.length>=3&&goal.length<=4000){
+      agentAuthorizedGoal=goal;
+    }else clearAgentDraftConsent();
+  });
+}
 async function submitAgentPrompt(event){
   event.preventDefault();
   if(agentCancelPending)return;
@@ -552,8 +569,8 @@ async function submitAgentPrompt(event){
   const goal=input.value.trim();
   if(!goal)return;
   if(goal.length<3||goal.length>4000){toast('请输入 3–4000 字符的明确任务指令');return;}
-  const draftPermission=agentModeIndex===0&&Boolean($('#agent-draft-consent')?.checked);
-  if($('#agent-draft-consent'))$('#agent-draft-consent').checked=false;
+  const draftPermission=agentModeIndex===0&&Boolean($('#agent-draft-consent')?.checked)&&agentAuthorizedGoal===goal;
+  clearAgentDraftConsent();
   const strategyMode=agentModeIndex===1;
   let planInput=null;
   if(strategyMode){
@@ -742,7 +759,7 @@ function bindShellInteractions(){
     if(agentRequestController||agentCancelPending)return;
     agentModeIndex=(agentModeIndex+1)%AGENT_MODES.length;
     $('#agent-mode').textContent=`${AGENT_MODES[agentModeIndex]}⌄`;
-    if($('#agent-draft-consent'))$('#agent-draft-consent').checked=false;
+    clearAgentDraftConsent();
     if(typeof updateAgentWorkspaceMode==='function')updateAgentWorkspaceMode();
     toast(`智能体助手 · ${AGENT_MODES[agentModeIndex]}`);
   };
@@ -765,7 +782,7 @@ function bindShellInteractions(){
     recognition.interimResults=false;
     recognition.onresult=event=>{
       const text=event.results?.[0]?.[0]?.transcript||'';
-      if(text&&identity===agentIdentityEpoch&&(session===null||activeWorkspaceSession()?.id===session)&&!agentRequestController)$('#agent-input').value=text;
+      if(text&&identity===agentIdentityEpoch&&(session===null||activeWorkspaceSession()?.id===session)&&!agentRequestController){clearAgentDraftConsent();$('#agent-input').value=text;}
     };
     recognition.onerror=()=>toast('语音输入未完成');
     recognition.start();
@@ -809,6 +826,7 @@ function init(){
     }
   });
   $('#agent-form').onsubmit=submitAgentPrompt;
+  bindAgentDraftConsent();
   renderAgent();
   renderAchievement();
   bindShellInteractions();
