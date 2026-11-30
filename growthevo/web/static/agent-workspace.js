@@ -117,6 +117,7 @@ async function inspectAgentWorkspaceRun(id){
   const target=$('#aw-run-detail');if(!target||useDemo)return;
   const epoch=++awDetailEpoch;awRunId=id;
   const isCurrent=()=>epoch===awDetailEpoch&&target.isConnected&&awRunId===id;
+  const isVisible=()=>isCurrent()&&$('.aw-shell')?.dataset.contextOpen==='true';
   document.querySelectorAll('[data-aw-run]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.awRun===id)));
   setAwPanel('context',true);
   // At narrow widths the inspector and history are mutually exclusive overlays.
@@ -141,6 +142,25 @@ async function inspectAgentWorkspaceRun(id){
       (canStop?'<button type="button" class="aw-quick" id="aw-cancel-run">停止此任务</button>':'')+
       (run.status==='needs_approval'?'<button type="button" class="aw-quick" id="aw-review-run">前往人工审批</button>':'')+
       '<button type="button" class="aw-quick" id="aw-refresh-run">刷新状态</button>';
+    // Observe changes initiated by another device, using a read-only progress
+    // snapshot. Don't rebuild the inspector unless confirmed state changes.
+    if(canStop||run.status==='needs_approval'){
+      const baseline=[run.status,run.resumable,logs.length];
+      const observe=async()=>{
+        if(!isVisible())return;
+        if(!document.hidden){
+          try{
+            const p=await api(path+'/progress');
+            if(!isVisible())return;
+            if(p.status!==baseline[0]||p.resumable!==baseline[1]||p.event_count!==baseline[2]){
+              await inspectAgentWorkspaceRun(id);void refreshAgentWorkspaceHistory();return;
+            }
+          }catch{/* Keep last confirmed detail; refresh remains available. */}
+        }
+        if(isVisible())setTimeout(observe,3000);
+      };
+      setTimeout(observe,3000);
+    }
     const refresh=$('#aw-refresh-run');if(refresh)refresh.onclick=()=>void inspectAgentWorkspaceRun(id);
     const review=$('#aw-review-run');if(review)review.onclick=()=>go('approvals');
     const resume=$('#aw-resume-run');if(resume)resume.onclick=async()=>{
@@ -207,7 +227,7 @@ async function renderAgentWorkspace(){
   $('#aw-mode').onclick=()=>$('#agent-mode').click();
   $('#aw-evolution').onclick=$('#aw-open-evolution').onclick=()=>go('evolution');
   $('#aw-history-toggle').onclick=()=>{const shell=$('.aw-shell'),show=shell.dataset.historyOpen!=='true';if(show&&matchMedia('(max-width:1100px)').matches)setAwPanel('context',false);setAwPanel('history',show);};
-  $('#aw-context-toggle').onclick=()=>{const shell=$('.aw-shell'),show=shell.dataset.contextOpen!=='true';if(show&&matchMedia('(max-width:1100px)').matches)setAwPanel('history',false);setAwPanel('context',show);};
+  $('#aw-context-toggle').onclick=()=>{const shell=$('.aw-shell'),show=shell.dataset.contextOpen!=='true';if(show&&matchMedia('(max-width:1100px)').matches)setAwPanel('history',false);setAwPanel('context',show);if(show&&awRunId)void inspectAgentWorkspaceRun(awRunId);};
   $('#aw-close-context').onclick=()=>setAwPanel('context',false);
   $('#aw-refresh-history').onclick=()=>void refreshAgentWorkspaceHistory();
   $('#aw-run-filter').value=awRunFilter;
