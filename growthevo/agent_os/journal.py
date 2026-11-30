@@ -82,6 +82,9 @@ class MemoryAgentBackend:
                 self.create(scope, "effects", key[2], {"result": result, "fingerprint": draft_fingerprint(arguments)})
             if self._items[key]["value"]["fingerprint"] != draft_fingerprint(arguments):
                 raise ExecutionConflict("effect key cannot be reused for different arguments")
+            # The effect can commit before the operator writes its next checkpoint.
+            # Record the irreversible fact while the same run lock is held.
+            row["public"]["has_draft_write"] = True
             return deepcopy(self._items[key]["value"]["result"])
 
 
@@ -151,7 +154,12 @@ class RunJournal:
         def save(row, now):
             assert_lease(row, lease, now)
             row["private"] = deepcopy(state)
+            # A checkpoint can lag a committed effect (e.g. crash or tool error).
+            # Never erase a previously committed draft from the public trace.
+            had_draft_write = bool(row["public"].get("has_draft_write"))
             row["public"] = deepcopy(trace)
+            if had_draft_write:
+                row["public"]["has_draft_write"] = True
             row["lease_until"] = now + self.LEASE_SECONDS
             if trace["status"] != "running":
                 row["lease"], row["lease_until"] = None, 0
