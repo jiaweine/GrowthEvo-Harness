@@ -188,6 +188,24 @@ class RunJournal:
     def recent(self, limit: int = 30) -> list[dict[str, Any]]:
         return [self._public(row) for row in self.backend.scan(self.scope, "runs", limit)]
 
+    def summaries(self, limit: int = 30) -> list[dict[str, Any]]:
+        """Scoped, bounded task directory; never expose checkpoint context or UI tokens."""
+        result = []
+        for row in self.backend.scan(self.scope, "runs", limit):
+            public = self._public(row)
+            events = row.get("events", [])
+            result.append({
+                "run_id": public["run_id"],
+                "status": public["status"],
+                "tool_calls": public.get("tool_calls", 0),
+                "durability": self.durability,
+                "resumable": public["resumable"],
+                "has_draft_write": bool(public.get("has_draft_write")),
+                "started_at": events[0]["at"] if events else None,
+                "updated_at": events[-1]["at"] if events else None,
+            })
+        return result
+
     def events(self, run_id: str) -> list[dict[str, Any]]:
         return deepcopy(self.backend.get(self.scope, "runs", run_id)["events"])
 
