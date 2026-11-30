@@ -69,6 +69,15 @@
           <input id="agent-draft-consent" type="checkbox" />
           仅本次任务授权创建活动草案（不含发布或审批）
         </label>
+        <details class="agent-request-options" id="agent-plan-options" hidden>
+          <summary>策略约束（可选）</summary>
+          <div class="agent-option-grid">
+            <label>主要指标<select id="agent-plan-metric"><option value="incremental_profit">增量利润</option><option value="incremental_conversion">增量转化</option><option value="incremental_revenue">增量收入</option><option value="retention">留存</option></select></label>
+            <label>预算上限<input id="agent-plan-budget" type="number" min="0" step="any" placeholder="不指定" /></label>
+          </div>
+          <label>风险约束（每行一项）<textarea id="agent-plan-guardrails" rows="2" maxlength="1000" placeholder="例如：退订率、投诉率、频次"></textarea></label>
+          <p>这些是策略规划输入，不会自动创建或发布活动。</p>
+        </details>
         <input id="agent-file-input" type="file" hidden />
         <div class="composer-tools"><button id="agent-attach" type="button" aria-label="附件（仅本地选择，不会上传）" title="附件尚未接入模型，不会上传" hidden>⌕</button><button id="agent-voice" type="button" aria-label="语音输入" title="浏览器语音输入">♩</button><button class="send" type="submit" aria-label="发送">➤</button></div>
       </form>
