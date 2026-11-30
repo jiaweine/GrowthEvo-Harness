@@ -4,6 +4,11 @@ Notable GrowthEvo-Harness changes are recorded here. The current development lin
 
 ## Unreleased
 
+### Product maintenance
+
+- Keep stable GrowthEvo product names, routes and source paths; update existing implementations rather than copying numbered generations.
+- Remove the unsupported hidden attachment control and its unused event handlers, retire superseded product screenshots, align existing documentation with the shared Agent API and persistence, and isolate the PWA shell cache to its own scope.
+
 ### Agent Operating System and recursive evolution
 
 - Added a bounded observe/act/observe operating loop with strict first-party read, navigation, draft and approval-interrupt tools, plus explicit user consent for draft writes.

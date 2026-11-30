@@ -30,7 +30,7 @@
     const input = document.querySelector('#agent-input');
     check(document.querySelector('#aw-history-toggle').getAttribute('aria-expanded')!==null,'history drawer is not accessible');
     check(document.querySelector('#aw-context-toggle').getAttribute('aria-expanded')!==null,'inspector is not accessible');
-    check(document.querySelector('#agent-attach').hidden,'unsupported upload is exposed');
+    check(!document.querySelector('#agent-attach, #agent-file-input'),'unsupported upload must not exist');
     document.querySelector('#agent-draft-consent').checked=true;
     input.value = '查看当前工作区';
     document.querySelector('#agent-form').requestSubmit();

@@ -182,7 +182,7 @@ function setAgentBusy(busy){
   const form=$('#agent-form');
   const submit=$('#agent-form button[type="submit"]');
   if(form)form.classList.toggle('is-busy',busy);
-  for(const id of ['agent-mode','agent-attach','agent-voice','agent-draft-consent','agent-plan-metric','agent-plan-budget','agent-plan-guardrails']){const control=document.getElementById(id);if(control)control.disabled=busy;}
+  for(const id of ['agent-mode','agent-voice','agent-draft-consent','agent-plan-metric','agent-plan-budget','agent-plan-guardrails']){const control=document.getElementById(id);if(control)control.disabled=busy;}
   if(typeof updateAgentWorkspaceMode==='function')updateAgentWorkspaceMode();
   if(!submit)return;
   submit.disabled=agentCancelPending;
@@ -762,15 +762,6 @@ function bindShellInteractions(){
     clearAgentDraftConsent();
     if(typeof updateAgentWorkspaceMode==='function')updateAgentWorkspaceMode();
     toast(`智能体助手 · ${AGENT_MODES[agentModeIndex]}`);
-  };
-
-  $('#agent-attach').onclick=()=>$('#agent-file-input').click();
-  $('#agent-file-input').onchange=event=>{
-    const file=event.target.files&&event.target.files[0];
-    if(!file)return;
-    appendAgentMessage('agent',`已选择附件：${file.name}。文件仅保留在当前浏览器选择中，本轮规划不会自动上传附件内容。`);
-    toast(`已选择 ${file.name}`);
-    event.target.value='';
   };
 
   $('#agent-voice').onclick=()=>{

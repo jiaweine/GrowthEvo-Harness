@@ -26,7 +26,7 @@ GrowthEvo-Harness provides an integrated causal decision and product runtime for
 | **Durable state** | PostgreSQL-backed business state plus principal-scoped Agent checkpoints, idempotent draft effects, policy archives and evaluation leases; migrations, restart recovery and multi-replica checks |
 | **Production authentication** | Explicit OIDC/JWKS trust contract with signed bearer verification, issuer/audience/expiry validation and fail-closed IdP outage handling |
 | **Web / PWA** | Responsive Growth OS UI, real-browser API integration, strict outage UI, installable PWA shell |
-| **Mobile** | Expo / React Native companion app with official Expo compatibility check, TypeScript gate and production HTTPS transport |
+| **Mobile** | Expo / React Native Agent OS and Customer 360, shared API, official Expo compatibility check, TypeScript and Android debug APK build; native device interaction and iOS acceptance remain separate |
 | **Self-hosting** | Pinned Docker Compose runtime, loopback API default, guarded PostgreSQL backup/restore and clean-database recovery CI |
 | **Security / supply chain** | CodeQL gate, Sigstore authority verification, SLSA build provenance, PyPI PEP 740 provenance |
 

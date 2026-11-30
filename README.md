@@ -15,7 +15,7 @@
 <p align="center">
   <img src="docs/assets/product/current/agent.png" alt="GrowthEvo Agent OS 智能体工作台，Nightfall 深色界面" width="100%" />
 </p>
-<p align="center"><sub>Agent OS · 实际浏览器截图 · 示例工作空间</sub></p>
+<p align="center"><sub>Agent OS · 已归档浏览器实拍 · 示例工作空间（截图对应提交见下方来源）</sub></p>
 
 ## 产品理念
 
@@ -79,7 +79,7 @@
 
 Web 与原生 Expo App 共享 Customer 360 API。连接相同服务并使用同一经验证的身份，即可在刷新后读取一致的客户档案；属性与授权更新使用修订号保护，避免跨设备覆盖新的变更。移动端提供目录、七类档案详情、活动图与 RFM、类型化属性编辑及授权维护。
 
-<sub>上图是 390 × 844 的移动浏览器实拍，并非原生 App 截图。原生实现已通过依赖、类型及共享 API 验证，仍需真机视觉验收；当前为刷新同步，非推送式实时同步。</sub>
+<sub>上图是 390 × 844 的移动浏览器实拍，并非原生 App 截图。原生实现已通过依赖、类型及共享 API 验证，并完成 Android Debug APK 编译；仍需 Android 真机和 iOS 视觉与交互验收。客户档案刷新同步，非推送式实时同步。</sub>
 
 [桌面 Demo 实拍](docs/assets/product/customer360-review/customer360-desktop-demo.png) · [客户模块截图来源](docs/assets/product/customer360-review/capture.json) · [Agent OS 截图来源](docs/assets/product/current/capture.json) · [移动端使用指南](apps/mobile/README.md)
 
@@ -89,7 +89,7 @@ Web 与原生 Expo App 共享 Customer 360 API。连接相同服务并使用同�
 
 **不止于回答，而是推进得到授权的工作。**
 
-从自然语言目标开始，智能体读取增长工作区与聚合人群洞察，打开业务页面、使用站内筛选、准备活动草案并发起审批请求。操作以真实浏览器回执为准，执行轨迹与检查点可持久化并恢复。
+从自然语言目标开始，智能体读取增长工作区与聚合人群洞察，打开业务页面、使用站内筛选、准备活动草案并发起审批请求。操作以真实浏览器回执为准，执行轨迹与检查点可持久化并恢复。Web 与原生 App 共用任务目录、进度、恢复和停止接口；查看已保存任务不会自动重放工具。已提交的草案与幂等记录在同一数据库事务中保存，取消不会撤销已发生的写入。任务同步不等于跨端长期聊天记忆。
 
 ### 02 / Customer Intelligence — 从信号到理解
 

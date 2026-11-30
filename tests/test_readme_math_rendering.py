@@ -68,3 +68,10 @@ def test_readme_current_screenshots_have_real_capture_and_cjk_glyph_evidence() -
             assert struct.unpack(">II", payload[16:24]) == tuple(expected)
             fonts = metadata["rendered_chinese_fonts"][name]
             assert any("Noto Sans CJK" in font["familyName"] and font["glyphCount"] >= 5 for font in fonts)
+
+
+def test_product_screenshots_keep_one_active_gallery_per_capture() -> None:
+    # Replaced screenshots remain available through Git history, not duplicated
+    # in the active product asset root.
+    product = _README.parent / "docs" / "assets" / "product"
+    assert not list(product.glob("*.png"))
