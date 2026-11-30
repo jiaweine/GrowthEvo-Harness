@@ -1,6 +1,6 @@
 {
-  "source_commit": "5c05b20911f3c36b10b3531145104f030013781d",
-  "product_commit": "ec8fdccdf6b87a3e58062b71d735f5173488a5ba",
+  "source_commit": "31c4b576a8ea0bfdc075cd279297f8c315c34316",
+  "product_commit": "46587c59372d952db68006efaef46ebda88c3375",
   "mode": "isolated API + PostgreSQL; deterministic model fixture",
   "viewports": {
     "desktop": [
