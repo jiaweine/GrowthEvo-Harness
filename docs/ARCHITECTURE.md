@@ -5,6 +5,29 @@
 
 GrowthEvo separates causal estimation, semantic planning, numeric policy improvement, execution constraints, process credit, counterfactual evaluation, and evidence promotion into explicit contracts. The result is a modular runtime in which each layer has a clear statistical or operational responsibility.
 
+## Runtime boundaries
+
+```mermaid
+flowchart TD
+    U[Web / Native App] --> API[FastAPI and identity]
+    API --> A[Agent OS]
+    API --> B[Growth operations]
+    A --> T[Typed tools and consent]
+    T --> J[Scoped run journal]
+    B --> P[Business persistence]
+    J --> DB[(PostgreSQL when configured)]
+    P --> DB
+    B --> R[Reference decision API]
+    R --> E[Logged assignment and outcomes]
+    E --> C[Offline causal research and evaluation]
+    J --> H[Agent replay and evaluation]
+    C --> G[Independent evidence and governance]
+    H --> G
+    G -. reviewed candidate .-> V[Explicit promotion decision]
+```
+
+The diagram is a logical contract, not a claim of fully automated deployment. The reference decision API and offline research harness have distinct authority; the model does not approve its own actions or promote its own candidates. See [agent runtime](AGENT_OPERATING_SYSTEM.md), [product API](product_surface.md), [durable storage](durable_persistence.md) and [research evidence](REAL_WORLD_BENCHMARKS.md).
+
 ## Architecture at a glance
 
 | Layer | Responsibility | Primary components |

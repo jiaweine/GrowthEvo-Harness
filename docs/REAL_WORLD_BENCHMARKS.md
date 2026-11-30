@@ -11,6 +11,17 @@ GrowthEvo uses public datasets as complementary evidence environments for causal
 | **KuaiRand** | sequential recommendation trajectories and rich feedback | state/history construction, offline-RL export, and planner-credit experiments |
 | **GrowthAgentBench** | synthetic potential outcomes with known ground truth | deterministic CATE, policy-regret, safety, and trajectory regression testing |
 
+## Dataset provenance and evidentiary limits
+
+| Dataset | Original publication | Local evidence |
+| --- | --- | --- |
+| Criteo Uplift | Diemert et al., AdKDD 2018 Workshop | Locked randomized targeting; not a KDD main-track paper |
+| Open Bandit Dataset | Saito et al., NeurIPS 2021 Datasets and Benchmarks Track | Locked contextual OPE |
+| KuaiRand | Gao et al., [CIKM 2022](https://doi.org/10.1145/3511808.3557624) | Sequential export and integration; no accepted full-data sequential policy comparison |
+| GrowthAgentBench | Repository synthetic generator | Deterministic regression and oracle diagnostics, not public-data or production uplift |
+
+See [dataset citations and literature](FRONTIER_2026.md#peer-reviewed-foundations) for publication identities. The local locked results are produced by GrowthEvo's own protocols, not copied from source papers.
+
 ## Locked evidence lifecycle
 
 Promoted real-world results use a fixed evidence lifecycle:

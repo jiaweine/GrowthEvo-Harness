@@ -116,6 +116,17 @@ When `done` or `credit_boundary` is true, bootstrap and advantage propagation st
 
 The adapter exports backend-neutral records/JSONL. It intentionally does not pretend to be a full verl, Agent Lightning, PPO or GRPO trainer.
 
+## Offline trainer integration and evidence levels
+
+| Method | Status | Integration boundary |
+| --- | --- | --- |
+| GAE | Implemented trajectory credit | Existing export adapter; explicit termination and credit boundaries |
+| CQL / IQL | Research candidates | Backend-neutral transition export; no bundled trainer |
+| Decision Transformer | Research candidate | Chronological sequence export; no trained transformer claim |
+| Sequential double RL OPE | Research candidate | Requires a separately registered longitudinal estimation protocol |
+
+References and venue records are maintained in the [canonical research map](FRONTIER_2026.md#peer-reviewed-foundations). Do not treat a contextual OPE result as a trajectory-policy estimate. Before comparing sequential trainers, freeze state construction, reward timing, behavior provenance, episode/trajectory split, model selection and final holdout. Keep any future trained artifacts and empirical outcomes separate from the export compatibility tests.
+
 ## 5. GrowthAgentBench
 
 `GrowthAgentBench` currently contains an auditable synthetic contextual-bandit fixture with known ground truth.

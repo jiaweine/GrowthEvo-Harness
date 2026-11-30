@@ -28,42 +28,24 @@ Web 与原生客户端使用 128 位请求关联编号（十六进制 32 字符�
 
 原生 App 提供独立 Agent 工作台，连接同一任务目录、执行、规划、恢复与取消接口；需要网页回执时必须由 Web 完成，不能将原生导航或手工点击当作浏览器确认。任务日志跨端共享，普通聊天记忆仍独立。原生任务完成或查看历史时收起输入区，集中展示结果。Web 打开的非终态任务详情与原生选中任务约每 3 秒只读同步服务端状态，跨设备取消或恢复不需要重新执行；页面切换后旧读取不得覆盖新任务。没有新后台队列、SSE 或推送依赖。
 
-## Guarded strategy planning
+## 受控策略规划
 
-GrowthEvo can use an activated model-provider pool to assist `/api/agent/plan` without giving the **strategy planner** execution authority. This differs from the typed first-party operating loop at `/api/agent/run` described above.
+策略规划调用 `/api/agent/plan`，不拥有 `/api/agent/run` 的执行权限。未启用模型池时返回确定性参考计划；Demo 不初始化外部模型。
 
-### Product contract
+### 规划契约
 
-When no provider pool is active, the endpoint returns the existing deterministic reference plan unchanged. Demo mode never initializes external model providers.
+启用模型池后，异步执行两个顺序的结构化模型调用：
 
-When the provider pool is active, planning is native async and uses two sequential structured-output calls:
+1. **提案（Proposal）**：从工作区机会地图中选择一个既有机会，仅生成策略标题、可证伪假设、实验方向和置信度。
+2. **审查（Critic）**：仅允许接受或否决该提案，不能代替提案、增加执行动作、修改预算、灰度比例或放宽约束。
 
-1. **Proposal** — select exactly one opportunity already present in the GrowthEvo Opportunity Map and draft only a strategy title, falsifiable hypothesis, experiment direction and confidence.
-2. **Critic** — approve or veto that exact proposal. The critic cannot replace it, add an executable action, change budget, change rollout, or relax a guardrail.
+事实、估计、人群、因果提升、增量价值、预算、风险约束、审批状态及下一关卡由系统确定性生成。返回活动为草案；灰度为 `5% Canary` / `awaiting_shadow`，审批为 `not_submitted`，下一关为 `Shadow preflight`，不代表已经执行或发布。
 
-GrowthEvo itself deterministically compiles workspace facts and estimates from the selected opportunity record. The model does not author evidence tier, population, causal lift, incremental value, budget, guardrails, rollout percentage, approval state, or the next gate.
+### 失败、并发与审计
 
-The returned campaign remains a draft, the rollout remains `5% Canary` / `awaiting_shadow`, approval remains `not_submitted`, and the next gate remains `Shadow preflight`.
+模型输出畸形、机会编号未知、低置信度、审查否决、供应商故障或语义熔断时返回确定性基线；无效工作区数据在调用前拒绝。客户端取消立即传播，不隐式重试，也不计入语义失败。语义熔断器为进程级、半开时单探测；模型池负责路由级健康状态、并发、背压和有界故障转移。
 
-### Failure semantics
-
-Malformed model output, unknown opportunity references, low confidence, critic veto, provider failure and semantic circuit-open state all return the deterministic baseline plan. Raw provider errors are never returned to the API caller.
-
-Invalid workspace data also fails closed before any provider call. Client cancellation is propagated immediately and does not count as a semantic failure or trigger a hidden retry.
-
-The semantic planner has a process-local circuit breaker with single-probe half-open recovery. The provider pool retains its own per-route health, concurrency, backpressure and bounded failover controls underneath it.
-
-### Concurrency
-
-`/api/agent/plan` is an async FastAPI handler and calls the provider pool through `agenerate(...)`. Proposal and critic calls are sequential for each logical plan; GrowthEvo does not race multiple providers or proposal/critic requests in parallel for the same plan.
-
-Request-local audit state uses `ContextVar`, so concurrent plans cannot read another request's selected opportunity, provider identity or confidence.
-
-### Audit surface
-
-When model-assisted planning is attempted, the response includes redacted `planner_audit` metadata such as acceptance reason, selected opportunity ID, provider/model identity, critic identity/confidence and latency. Prompts, credentials, raw provider responses and private exception messages are not exposed.
-
-Runtime diagnostics expose whether agent planning and critic are active plus redacted provider-pool counters. LLM health is not a global production-readiness dependency because deterministic fallback remains available.
+每个计划的提案与审查顺序调用 `agenerate(...)`，不竞速多个供应商或并行调用同一计划的两个阶段。请求审计使用 `ContextVar` 隔离，响应只包含脱敏的 `planner_audit`（接受原因、机会、模型身份、审查置信度和延迟），不包含提示词、凭据或原始异常。模型健康不决定全局生产就绪，因为规划可以回退；实际执行模式仍要求可用模型。
 
 ## 持久化检查点与恢复
 
@@ -163,6 +145,17 @@ GROWTHEVO_AGENT_BENCHMARK_SHA256=<sha256-of-the-exact-file-bytes>
 | [DSPy，ICLR 2024](https://proceedings.iclr.cc/paper_files/paper/2024/hash/f1cf02ce09757f57c3b93c0db83181e0-Abstract-Conference.html) | 明确指标、保留评估任务、对照验证后再采用变化 | 没有把自述改进作为测量结果 |
 
 这些资料指导工程设计，不是本项目性能的背书。正式学术文献、出版类型及对应代码统一维护在[研究文献与实现映射](FRONTIER_2026.md)，包括 ReAct、WebArena、SOAR 与因果决策基础；不将工程框架文档当作同行评审论文。现有签名证据和生产推广治理见 [推广清单](promotion_evidence_manifest.md)、[线上灰度推广](online_canary_promotion.md)；后续应接入这些权威校验，不应再建一个绕过它们的批准入口。
+
+## 研究与安全验收矩阵
+
+| 研究启发 | 本地能力 | 验收路径 | 尚未建立的证据 |
+| --- | --- | --- | --- |
+| ReAct / SWE-agent / WebArena | 类型化工具和真实浏览器回执 | `tests/test_agent_ui_receipts.py`、`scripts/browser_agent_workspace_e2e.mjs` | 外部基准得分 |
+| Reflexion / DSPy | 执行轨迹、候选策略与独立评测 | `tests/test_agent_replay_manifest.py`、`tests/test_durable_evolution.py` | 自动训练模型权重或复现论文结果 |
+| AgentDojo | 权限与工具白名单是本地边界 | `tests/test_agent_scoped_api.py`、`tests/test_agent_operating_system.py` | 完整外部提示注入对抗评估 |
+| SOAR / SHADOW | 观察反馈与显式信用边界的设计参考 | `tests/test_training_benchmark.py`（轨迹契约） | 论文训练算法复现和真实供应商效果 |
+
+正式出处统一见[研究文献](FRONTIER_2026.md#peer-reviewed-foundations)。权限测试通过不等于对提示注入完全免疫。新增攻击评估应使用隔离测试环境、明确的禁止动作和独立任务集，不让真实业务凭据参与。
 
 ## 验证
 

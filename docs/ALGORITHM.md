@@ -26,6 +26,18 @@ GrowthEvo's component choices follow six repository-wide principles:
 5. **Validation-governed empirical selection** for benchmark-specific estimator/model choices.
 6. **Locked evidence promotion** so headline results remain tied to predeclared protocol and independent final holdout.
 
+## Scientific assumptions and validation
+
+| Component | Required interpretation | Do not infer |
+| --- | --- | --- |
+| CATE | Randomized assignment or defensible identification assumptions, positivity and held-out nuisance estimation | A causal effect from observational association alone |
+| Contextual OPE | Logged behavior probabilities, support of target actions, compatible outcome and evaluation units | Sequential MDP validity or a universal best estimator |
+| Safe PI | Explicit support, constraints and pessimistic values under the stated contract | A production safety theorem inherited from a cited paper |
+| Conformal calibration | Appropriate calibration/evaluation separation and exchangeability assumptions for the claimed coverage | Conditional or time-uniform coverage without a matching method |
+| Long-horizon planning | Scenario dynamics and risk parameters are explicit assumptions | Simulator returns as measured business profit |
+
+The [research bibliography](FRONTIER_2026.md#peer-reviewed-foundations) distinguishes implemented estimator families from design references and proposed extensions. Causal forests (JASA, 2018; Annals of Statistics, 2019) and sequential double RL (JMLR, 2020) are extension candidates, not bundled replacements for cross-fitted DR and contextual OPE.
+
 ## Objective
 
 GrowthEvo optimizes **incremental long-horizon value** under user, evidence, and business constraints.

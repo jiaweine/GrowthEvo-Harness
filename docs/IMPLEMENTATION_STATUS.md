@@ -148,6 +148,8 @@ Check the live settings and linked issues before declaring either administrator 
 
 ## Documentation map
 
+Read by role: product engineers start with architecture and Agent OS; researchers start with the research map and algorithm contracts; experiment owners start with the benchmark and promotion protocols. The research map owns bibliographic records, algorithm documentation owns formulas, and benchmark documentation owns empirical results. Do not duplicate literature lists, mathematical contracts or frozen metrics into parallel versioned documents.
+
 This page is the single implementation-status and acceptance-boundary summary. Detailed contracts live in the existing domain documents.
 
 | Topic | Authoritative documentation |
