@@ -466,8 +466,7 @@ async function stopActiveAgentRequest(){
     }
   }catch(error){if(identity===agentIdentityEpoch)toast('服务端停止未确认，请刷新任务历史核对。');}
   finally{
-    agentCancelPending=false;
-    if(identity===agentIdentityEpoch){setAgentBusy(Boolean(agentRequestController));if(typeof refreshAgentWorkspaceHistory==='function')void refreshAgentWorkspaceHistory();}
+    if(identity===agentIdentityEpoch){agentCancelPending=false;setAgentBusy(Boolean(agentRequestController));if(typeof refreshAgentWorkspaceHistory==='function')void refreshAgentWorkspaceHistory();}
   }
 }
 function resetAgentIdentity(){
@@ -709,11 +708,12 @@ function bindShellInteractions(){
     const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
     if(!SpeechRecognition){toast('当前浏览器不支持语音输入');return}
     const recognition=new SpeechRecognition();
+    const identity=agentIdentityEpoch,session=typeof activeWorkspaceSession==='function'?activeWorkspaceSession()?.id:null;
     recognition.lang='zh-CN';
     recognition.interimResults=false;
     recognition.onresult=event=>{
       const text=event.results?.[0]?.[0]?.transcript||'';
-      if(text)$('#agent-input').value=text;
+      if(text&&identity===agentIdentityEpoch&&(session===null||activeWorkspaceSession()?.id===session)&&!agentRequestController)$('#agent-input').value=text;
     };
     recognition.onerror=()=>toast('语音输入未完成');
     recognition.start();
