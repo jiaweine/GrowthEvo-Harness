@@ -4,33 +4,153 @@
 
 ### The Agent Operating System for Growth
 
-**理解客户 · 因果决策 · 受控执行 · 持续进化**
+**让增长从洞察出发，在行动中学习，以证据持续进化。**
 
-面向增长团队的智能体操作系统，将客户数据、业务工具与可复核的因果证据连接成一个持续工作的系统。
+一个连接客户理解、智能体执行、因果决策与策略改进的增长工作空间。
 
-[快速开始](#快速开始) · [产品体验](#产品体验) · [系统架构](#系统架构) · [实证结果](#实证结果) · [研究基础](#研究基础)
+[产品能力](#产品能力) · [产品体验](#产品体验) · [工作方式](#工作方式) · [实证结果](#实证结果) · [快速开始](#快速开始)
 
 </div>
 
 <p align="center">
-  <img src="docs/assets/product/current/agent.png" alt="GrowthEvo Agent OS 工作台，Nightfall 深色界面" width="100%" />
+  <img src="docs/assets/product/current/agent.png" alt="GrowthEvo 智能体操作系统，Nightfall 桌面工作台" width="100%" />
 </p>
-<p align="center"><sub>Agent OS · 历史浏览器实拍 · 隔离的 PostgreSQL 示例工作空间 · <a href="docs/assets/product/current/capture.json">截图来源与提交</a></sub></p>
+<p align="center"><sub>Agent OS · 浏览器实拍 · 隔离的示例工作空间 · <a href="docs/assets/product/current/capture.json">截图来源</a></sub></p>
 
-## 为什么是 GrowthEvo
+## 增长，是一项持续的工作
 
-增长不只是预测谁会购买，而是判断**谁会因为一次干预而产生额外价值、该采取什么行动，以及如何验证这次行动是否值得**。
+真正的增长，不只是找到可能购买的人，而是理解客户为什么行动、判断什么干预值得发生，并验证行动是否创造了额外价值。
 
-GrowthEvo 将理解、决策、执行与学习放在同一个工作空间。智能体推动任务，因果模型提供决策依据，执行系统守住授权边界，进化系统依据独立证据组织改进。不是让模型绕过业务规则，也不是用预测分数代替增量效果。
+GrowthEvo 将分散的客户数据、运营工具、实验结果和决策依据连接在同一个工作空间。智能体协助推进业务任务，人负责重要授权；每一次可验证的反馈，都能成为下一次改进的依据。
 
 <p align="center">
-  <img src="docs/assets/product/growth-system.svg" alt="增长闭环：客户理解、因果决策、授权执行、验证与治理后改进" width="100%" />
+  <img src="docs/assets/product/growth-system.svg" alt="客户理解、因果决策、授权执行与证据驱动的持续改进" width="100%" />
 </p>
-<p align="center"><sub>产品工作模型 · 虚线表示需要验证与治理的反馈路径，不代表自动发布。</sub></p>
+<p align="center"><sub>从理解到行动，再从反馈回到理解。改进路径需经过验证与治理。</sub></p>
+
+## 产品能力
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<h3>01 · Agent OS</h3>
+<b>把目标变成可推进的任务。</b>
+<p>用自然语言描述业务目标，读取工作区、分析人群、打开相关页面、准备活动草案。通过任务历史与执行轨迹掌握进展，随时查看、恢复或停止任务。</p>
+</td>
+<td width="50%" valign="top">
+<h3>02 · Customer Intelligence</h3>
+<b>理解每一段客户关系。</b>
+<p>在统一客户档案中查看身份、授权、行为、购买价值、动态人群、实验与触达记录。用真实记录理解客户，而不是依赖缺少依据的评分。</p>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<h3>03 · Decision Intelligence</h3>
+<b>判断哪些行动值得发生。</b>
+<p>把不触达纳入候选动作，在授权、预算与频次约束下开展决策。通过实验、真实曝光和成熟结果评估策略，区分观察性关联与因果增量。</p>
+</td>
+<td width="50%" valign="top">
+<h3>04 · Evolution Engine</h3>
+<b>让每一次改进都有依据。</b>
+<p>从真实任务轨迹和业务反馈发现改进机会，保存策略候选、评估证据与比较记录。只有经过独立验证与必要授权，改进才有资格进入下一阶段。</p>
+</td>
+</tr>
+</table>
+
+## 产品体验
+
+### Customer 360 · 以客户为中心
+
+<p align="center">
+  <img src="docs/assets/product/customer360-review/customer360-desktop.png" alt="Customer 360：客户目录、行为图、购买价值和档案详情" width="100%" />
+</p>
+
+从客户目录进入独立档案，一处查看近期活动、购买频次、最近购买间隔、按币种记录的金额，以及身份、营销授权与关联记录。真实记录中的缺失金额不会被当成零值，行为趋势也不会被包装成未经验证的预测分数。
+
+<sub>桌面 Web 实拍 · PostgreSQL 示例数据 · <a href="docs/assets/product/customer360-review/capture.json">截图来源</a></sub>
+
+### Growth Operations · 让策略落地
+
+<p align="center">
+  <img src="docs/assets/product/current/growth-operations.png" alt="GrowthEvo 数据驱动运营工作台" width="100%" />
+</p>
+
+从动态人群、素材和优惠出发，设计事件驱动旅程及对照实验。查看实际曝光、成熟反馈和投递状态，让运营过程中的每个关键环节都有记录可查。排队不等于发送，提交不等于送达。
+
+### Evolution Lab · 让改进可验证
+
+<p align="center">
+  <img src="docs/assets/product/current/evolution.png" alt="GrowthEvo 自进化中心与评估证据" width="100%" />
+</p>
+
+将智能体的执行反馈与增长策略的业务证据分别组织为改进候选。评估、影子比较、审查和采纳拥有明确边界；建议不会未经验证自动接管生产策略。
+
+<p align="center"><sub>运营与自进化页面为同一隔离工作空间的历史实拍，<a href="docs/assets/product/current/capture.json">查看捕获记录</a>。</sub></p>
+
+### One workspace, across devices
+
+同一工作空间，不同设备上的连续工作。Web 与原生 App 共享客户和任务 API；在同一服务及已验证身份下，查看同一任务的进度、恢复或停止任务，读取一致的客户档案。复杂的增长运营仍以桌面为主。
+
+<table>
+<tr>
+<td width="33%" align="center" valign="top">
+<img src="docs/assets/product/customer360-review/customer360-mobile-directory.png" alt="移动 Web 客户目录" width="100%" />
+<br /><b>找到客户</b><br /><sub>搜索 · 筛选 · 授权</sub>
+</td>
+<td width="33%" align="center" valign="top">
+<img src="docs/assets/product/customer360-review/customer360-mobile-detail.png" alt="移动 Web 客户档案与行为图" width="100%" />
+<br /><b>理解客户</b><br /><sub>档案 · 行为 · 详情</sub>
+</td>
+<td width="33%" align="center" valign="top">
+<img src="docs/assets/product/customer360-review/customer360-mobile-demo.png" alt="移动 Web 演示工作区" width="100%" />
+<br /><b>探索工作区</b><br /><sub>模拟记录 · 只读</sub>
+</td>
+</tr>
+</table>
+
+<sub>以上为 390 × 844 移动 Web 实拍，不是原生 App 截图。原生 Android Debug APK 曾通过 CI 编译；Android 真机、iOS 视觉与交互仍需验收。任务进度使用轮询，不等同于长期聊天记忆或推送同步。所有实拍保留原始捕获提交，并非当前分支的最新截图。</sub>
+
+[移动端指南](apps/mobile/README.md) · [截图来源](docs/assets/product/customer360-review/capture.json)
+
+## 工作方式
+
+以一次客户激活任务为例：
+
+| 阶段 | 在 GrowthEvo 中如何工作 |
+| --- | --- |
+| 理解 | 查看客户行为、当前授权与人群洞察，识别值得研究的机会。 |
+| 设计 | 描述目标，选择人群、实验方向及风险约束，形成可审查的策略。 |
+| 行动 | 通过智能体准备草案，由人确认授权，再进入业务审批与运营流程。 |
+| 验证 | 核查实验分组、实际曝光与成熟结果，评估干预是否产生额外价值。 |
+| 改进 | 保存证据与策略候选，进行独立评估，审查是否值得采用。 |
+
+这是产品支持的业务工作路径，而不是一条无需人工干预的自动化承诺。智能体不会自行批准活动或向外部渠道发送消息。用户可以查看任务历史并撤销后续执行权，停止任务不会撤销已发生的草案写入。
+
+<p align="center">
+  <img src="docs/assets/product/evidence-loop.svg" alt="记录、影子评估、证据登记、前瞻比较和改进调查" width="100%" />
+</p>
+
+## 实证结果
+
+我们把公开数据评估和真实产品运营区分开来。以下是仓库保留的独立最终留出实验，而非客户营收或生产增长承诺。
+
+<table>
+<tr>
+<td width="33%" align="center"><h3>13.98M</h3><sub>公开数据源记录</sub></td>
+<td width="33%" align="center"><h3>+0.94 pp</h3><sub>整体人群增量访问</sub></td>
+<td width="33%" align="center"><h3>+9.38 pp</h3><sub>选定 Top 10% 人群增量访问</sub></td>
+</tr>
+</table>
+
+Criteo Uplift v2.1 包含 **13,979,592** 条源记录。锁定评估显示整体增量访问 +0.93791 pp、选定 Top 10% 人群 +9.37910 pp（pp 为百分点，均相对不干预）。另一项 Open Bandit Dataset 锁定实验的相对估计误差为 9.20045%，支持覆盖为 100%。两项实验使用验证集选择、冻结候选及独立最终留出；这些指标不是生产利润、未来效果保证或算法普遍优越性的证明。
+
+[Criteo 原始证据](benchmarks/targeting/results/criteo-v2.1-visit-top10/7ac26a5a/README.md) · [Open Bandit 原始证据](benchmarks/ope/results/obd-full-all-random-to-bts/7d538cea/README.md) · [研究与评估协议](docs/REAL_WORLD_BENCHMARKS.md)
 
 ## 快速开始
 
-**体验产品，无需数据库或模型密钥。** 需要 Python 3.11+。
+**本地体验 · 无需数据库或模型密钥**
+
+需要 Python 3.11+。
 
 ```bash
 git clone https://github.com/jiaweine/GrowthEvo-Harness.git
@@ -39,10 +159,10 @@ python -m pip install -e '.[web]'
 GROWTHEVO_MODE=demo growthevo-web --host 127.0.0.1 --port 8765
 ```
 
-打开 [Customer 360](http://127.0.0.1:8765/#customers) 查看明确标记的模拟客户与只读画像。演示工作区不是生产数据；业务 API 请求失败时不会退回模拟数据。
+打开 [智能体工作台](http://127.0.0.1:8765/#agent) 或 [Customer 360](http://127.0.0.1:8765/#customers)。演示模式使用明确标记的模拟数据，不调用外部模型；客户画像为只读，业务 API 故障不会退回模拟数据。
 
 <details>
-<summary><strong>运行持久化工作空间 · PostgreSQL / Docker Compose</strong></summary>
+<summary><strong>连接持久化工作空间</strong></summary>
 
 ```bash
 cp .env.self-host.example .env
@@ -52,163 +172,26 @@ docker compose up -d --build
 curl --fail http://127.0.0.1:8765/api/ready
 ```
 
-配置受支持的模型服务后使用 Agent OS 执行模式；生产环境须配置 OIDC/JWKS、HTTPS 和必要的渠道授权。原生 App 连接同一 API。
+使用 PostgreSQL 和 API 模式运行真实持久化业务记录，配置受支持的模型服务后使用 Agent OS 执行模式。生产环境需配置 OIDC/JWKS、HTTPS 和独立的渠道授权。
 
-[部署指南](docs/SELF_HOSTING.md) · [模型接入](docs/llm_provider_runtime.md) · [移动端运行](apps/mobile/README.md)
+[自托管部署](docs/SELF_HOSTING.md) · [模型接入](docs/llm_provider_runtime.md) · [移动端运行](apps/mobile/README.md)
 
 </details>
 
-## 产品体验
+## 深入了解
 
-<table>
-<tr>
-<td width="50%" valign="top">
-<h3>01 · Agent OS</h3>
-<b>从目标到行动</b>
-<p>自然语言目标、受控工具、执行轨迹、检查点、跨端任务历史。网页操作必须获得真实回执，草案写入须明确授权，停止不会撤销已提交的写入。</p>
-<a href="docs/AGENT_OPERATING_SYSTEM.md">执行与规划规范</a>
-</td>
-<td width="50%" valign="top">
-<h3>02 · Customer Intelligence</h3>
-<b>从信号到理解</b>
-<p>统一客户身份、授权、行为、RFM、动态人群、实验和触达记录。服务端计算特征，保留决策时快照，聚合分析抑制小样本。</p>
-<a href="docs/GROWTH_OPERATIONS.md">客户与运营规范</a>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-<h3>03 · Decision Intelligence</h3>
-<b>从预测到增量</b>
-<p>不干预是正式候选动作。交叉拟合 DR CATE、离线策略评估、支持约束与风险控制构成研究内核；在线参考策略记录真实分配概率和独立曝光。</p>
-<a href="docs/ALGORITHM.md">因果与策略算法</a>
-</td>
-<td width="50%" valign="top">
-<h3>04 · Evolution Engine</h3>
-<b>从反馈到改进</b>
-<p>基于真实轨迹提出操作策略候选，在独立任务集评测；增长策略使用冻结影子报告和共同未来观察集。改进建议不自动接管生产策略。</p>
-<a href="docs/AGENT_OPERATING_SYSTEM.md">证据治理与自进化</a>
-</td>
-</tr>
-</table>
+产品介绍之外，数学规范、顶会顶刊文献、详细系统架构与工程验证均在独立技术文档维护。
 
-### Customer 360
-
-一位客户不是一行表格，而是一段不断变化的关系。目录与档案协同展示最近 14 个 UTC 自然日活动、购买频次、最近购买间隔及按币种记录的金额；缺失金额不等于零，观察性行为不等于因果效果。
-
-<p align="center">
-  <img src="docs/assets/product/customer360-review/customer360-desktop.png" alt="Customer 360 桌面 Web：客户目录、行为图、RFM、金额完整度" width="100%" />
-</p>
-<p align="center"><sub>桌面 Web 实拍 · API / PostgreSQL · 明确标记的模拟客户</sub></p>
-
-### One workspace, across devices
-
-Web 和原生 Expo App 共享任务与客户 API。连接同一服务并使用同一已验证身份，任务可跨端查看、恢复或停止；客户变更使用修订号保护。执行中轮询服务端进度，不冒充推送或长期聊天记忆。
-
-<table>
-<tr>
-<td width="33%" align="center" valign="top">
-<img src="docs/assets/product/customer360-review/customer360-mobile-directory.png" alt="移动 Web 客户目录" width="100%" />
-<br /><b>客户目录</b><br /><sub>搜索 · 筛选 · 授权</sub>
-</td>
-<td width="33%" align="center" valign="top">
-<img src="docs/assets/product/customer360-review/customer360-mobile-detail.png" alt="移动 Web 客户档案和活动图" width="100%" />
-<br /><b>客户洞察</b><br /><sub>档案 · 行为 · 详情</sub>
-</td>
-<td width="33%" align="center" valign="top">
-<img src="docs/assets/product/customer360-review/customer360-mobile-demo.png" alt="移动 Web 只读演示客户档案" width="100%" />
-<br /><b>演示工作区</b><br /><sub>模拟记录 · 只读</sub>
-</td>
-</tr>
-</table>
-
-<sub>以上是 390 × 844 移动 Web 实拍，不是原生 App 截图；原生 Android Debug APK 已在 CI 成功编译过，Android 真机及 iOS 视觉、交互仍需独立验收。所有截图均保留原始捕获提交，不宣称与当前分支像素一致。</sub>
-
-[截图来源](docs/assets/product/customer360-review/capture.json) · [桌面 Demo 实拍](docs/assets/product/customer360-review/customer360-desktop-demo.png) · [移动端指南](apps/mobile/README.md)
-
-## 系统架构
-
-```text
-                    Web / PWA · Native App
-                              │
-                      FastAPI · Identity
-                              │
-          ┌───────────────────┴───────────────────┐
-          │                                       │
-  Agent OS · Tool Runtime                Growth Operations
-  计划 / 受控工具 / 回执                  Customer 360 / 人群 / 旅程
-  授权 / 检查点 / 恢复                    实验 / 决策 / 投递记录
-          │                                       │
-          └───────────────────┬───────────────────┘
-                              │
-               PostgreSQL · 业务状态 / 审计日志
-                              │
-              Causal Decision & Evidence Engine
-          CATE · OPE · Safe PI · Conformal · CVaR
-                              │
-               独立评估 / 影子比较 / 人工治理
-```
-
-上图为逻辑边界：业务 API 的在线参考决策不等同于研究内核已接管生产分配。
-
-<p align="center">
-  <img src="docs/assets/product/evidence-loop.svg" alt="证据闭环：记录、影子验证、登记、前瞻比较、调查改进" width="100%" />
-</p>
-
-影子候选的共同观察集为 30 天新决策收集期加 7 天结果成熟期，不提供中途效果排名。旅程 Worker 生成待投递记录；独立授权的渠道网关负责外部提交与回执。排队不等于发送，提交不等于送达。
-
-[运行时架构](docs/ARCHITECTURE.md) · [产品 API](docs/product_surface.md) · [持久化](docs/durable_persistence.md) · [验收边界](docs/IMPLEMENTATION_STATUS.md)
-
-## 实证结果
-
-**可核查的公开数据评估，而非客户生产收益或论文排名。**
-
-<table>
-<tr>
-<td width="33%" align="center"><h3>13.98M</h3><sub>Criteo 源记录</sub></td>
-<td width="33%" align="center"><h3>+0.94 pp</h3><sub>整体人群增量访问</sub></td>
-<td width="33%" align="center"><h3>+9.38 pp</h3><sub>选定 Top 10% 人群增量访问</sub></td>
-</tr>
-</table>
-
-| 锁定实验 | 冻结验证胜出方案 | 最终留出结果 | 可复核证据 |
-| --- | --- | --- | --- |
-| Criteo Uplift（13,979,592 源记录） | S-Learner / LightGBM | 整体 +0.93791 pp；95% CI [0.89584, 0.97998] pp | [完整记录](benchmarks/targeting/results/criteo-v2.1-visit-top10/7ac26a5a/README.md) |
-| Open Bandit Dataset（随机 → BernoulliTS） | IPS | 相对估计误差 9.20045%；支持覆盖 100%；ESS 比率 0.16123 | [完整记录](benchmarks/ope/results/obd-full-all-random-to-bts/7d538cea/README.md) |
-
-Criteo 的指标为相对不干预的**绝对访问概率差**（pp 为百分点），不是收入增长率。OBD 的误差是相对真实 on-policy 参考值的估计误差，不是业务增量或准确率。候选方案仅在验证集选择，胜出方案冻结后才访问独立最终留出。单次胜出不意味着一种算法普遍优于其他方法。
-
-[评估协议与完整结果](docs/REAL_WORLD_BENCHMARKS.md) · [证据准入](docs/EVIDENCE_ACCEPTANCE.md)
-
-## 研究基础
-
-GrowthEvo 结合因果推断、离线强化学习与智能体研究。以下是与现有代码有明确关联的代表性正式发表文献；方法实现、设计借鉴、数据来源和本仓库实证是不同类型的证据。
-
-| 研究方向 | 代表文献 | GrowthEvo 对应 |
-| --- | --- | --- |
-| 因果推断与异质性 | [Double/debiased machine learning](https://doi.org/10.1111/ectj.12097) · **The Econometrics Journal 2018**；[Metalearners](https://doi.org/10.1073/pnas.1804597116) · **PNAS 2019** | [交叉拟合 DR CATE](growthevo/causal/dr_learner.py)、S/T/X 等评估候选 |
-| 因果策略学习 | [Policy Learning With Observational Data](https://doi.org/10.3982/ECTA15732) · **Econometrica 2021** | 约束下的增量决策目标；方法论参考 |
-| 离线评估 | [Doubly Robust Policy Evaluation and Learning](https://www.microsoft.com/en-us/research/publication/doubly-robust-policy-evaluation-and-learning-2/) · **ICML 2011**；[Optimal and Adaptive OPE](https://proceedings.mlr.press/v70/wang17a.html) · **ICML 2017** | [DR / SWITCH-DR](growthevo/rl/ope.py) |
-| 安全策略改进 | [Safe Policy Improvement with Baseline Bootstrapping](https://proceedings.mlr.press/v97/laroche19a.html) · **ICML 2019**；[Offline constrained policy optimization with safe anchoring](https://doi.org/10.1016/j.neunet.2026.108865) · **Neural Networks 2026** | [支持约束与基线锚定](growthevo/rl/safe_policy_improvement.py)；非原论文复现 |
-| 智能体执行与评估 | [ReAct](https://openreview.net/forum?id=WE_vluYUL-X) · **ICLR 2023**；[WebArena](https://proceedings.iclr.cc/paper_files/paper/2024/hash/4410c0711e9154a7a2d26f9b3816d1ef-Abstract-Conference.html) · **ICLR 2024** | [观察—行动—反馈](growthevo/agent_os/operator.py) 与实际浏览器回执；设计借鉴 |
-| 反馈与信用分配 | [Reflexion](https://proceedings.neurips.cc/paper_files/paper/2023/hash/1b44b878bb782e6954cd888628510e90-Abstract-Conference.html) · **NeurIPS 2023**；[SOAR](https://aclanthology.org/2026.acl-long.1624/) · **ACL 2026** | [过程奖励](growthevo/rl/process_reward.py)、[轨迹信用](growthevo/training/trajectory.py)；设计借鉴 |
-| 增长与预算优化 | [LBM](https://doi.org/10.1145/3774904.3792202)；[DARA](https://doi.org/10.1145/3774904.3792129) · **The Web Conference 2026** | 高层语义规划与数值决策分离；未复现其竞价或训练系统 |
-
-**数据来源另行引用：** [Open Bandit Dataset and Pipeline](https://datasets-benchmarks-proceedings.neurips.cc/paper/2021/hash/33e75ff09dd601bbe69f351039152189-Abstract-round2.html)（NeurIPS 2021 Datasets and Benchmarks Track）；[A Large Scale Benchmark for Uplift Modeling](https://www.adkdd.org/papers/a-large-scale-benchmark-for-uplift-modeling/2018)（AdKDD 2018 Workshop，非 KDD 主会）。
-
-[完整文献与实现映射](docs/FRONTIER_2026.md) · [数学与算法规范](docs/ALGORITHM.md)
-
-## 工程与使用边界
-
-| 已具备 | 仍须验证或完善 |
+| 产品与工程 | 研究与证据 |
 | --- | --- |
-| 受控 Agent 工具、任务检查点、跨端历史、草案幂等 | 长期跨端会话记忆、后台调度、真实模型供应商评测 |
-| Customer 360、持久化增长运营、审批、参考决策 | 全企业组织隔离、全渠道预算/频控、真实净利润优化 |
-| 独立评估、证据登记、影子比较和调查建议 | 生产策略自动发布、完整制品注册和生产回滚 |
-| Web / PWA、原生 App 类型检查与 Android 构建 | 原生 Android / iOS 真机体验、完整原生 OIDC 登录续期 |
+| [Agent OS 执行与规划](docs/AGENT_OPERATING_SYSTEM.md) | [研究文献与代码映射](docs/FRONTIER_2026.md) |
+| [增长运营](docs/GROWTH_OPERATIONS.md) | [算法与数学规范](docs/ALGORITHM.md) |
+| [系统架构](docs/ARCHITECTURE.md) | [训练与评估](docs/TRAINING_AND_BENCHMARK.md) |
+| [设计规范](docs/DESIGN_SYSTEM.md) | [证据准入](docs/EVIDENCE_ACCEPTANCE.md) |
 
-完整验证包括 Python 3.11–3.14、真实 Chromium、PostgreSQL、身份隔离、并发压力、移动端构建及供应链证据。具体提交的通过状态以 [GitHub Actions](https://github.com/jiaweine/GrowthEvo-Harness/actions) 为准。
+当前仍需完善长期跨端会话记忆、后台调度、完整企业组织隔离、全渠道预算与频控，以及生产策略发布和回滚。真实模型评测及原生设备验收仍需独立进行；研究内核尚未全面接管生产参考决策。
 
-[完整实现状态与文档索引](docs/IMPLEMENTATION_STATUS.md) · [Nightfall 设计规范](docs/DESIGN_SYSTEM.md) · [安全政策](SECURITY.md) · [贡献指南](CONTRIBUTING.md) · [软件引用](CITATION.cff)
+[实现状态与完整文档索引](docs/IMPLEMENTATION_STATUS.md) · [安全政策](SECURITY.md) · [贡献指南](CONTRIBUTING.md) · [软件引用](CITATION.cff)
 
 ---
 
@@ -217,7 +200,5 @@ GrowthEvo 结合因果推断、离线强化学习与智能体研究。以下是�
 **GrowthEvo**
 
 *Understand the customer. Decide with evidence. Act with control. Evolve with purpose.*
-
-让决策有依据，让行动有边界，让改进经得起验证。
 
 </div>

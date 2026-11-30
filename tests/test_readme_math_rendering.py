@@ -43,7 +43,7 @@ def test_readme_current_screenshots_have_real_capture_and_cjk_glyph_evidence() -
     # Each screenshot group has its own verified capture, rather than assigning
     # newer screenshots to the older browser run's provenance.
     galleries = {
-        "docs/assets/product/current/": {"mode": "api", "required": {"agent"}},
+        "docs/assets/product/current/": {"mode": "api", "required": {"agent", "growth-operations", "evolution"}},
         "docs/assets/product/customer360-review/": {
             "mode": "api and explicit demo",
             "required": {"customer360-desktop", "customer360-mobile-directory",
@@ -77,19 +77,26 @@ def test_product_screenshots_keep_one_active_gallery_per_capture() -> None:
     assert not list(product.glob("*.png"))
 
 
-def test_readme_connects_research_to_code_and_locked_evidence() -> None:
+def test_product_readme_links_to_separate_research_and_locked_evidence() -> None:
     import re
     from urllib.parse import unquote, urlsplit
 
     root = _README.parent
     text = _README.read_text(encoding="utf-8")
     research = (root / "docs" / "FRONTIER_2026.md").read_text(encoding="utf-8")
-    for heading in ("## 快速开始", "## 产品体验", "## 系统架构", "## 实证结果", "## 研究基础"):
-        assert heading in text
-    assert text.index("## 快速开始") < text.index("## 产品体验")
+    headings = ("## 产品能力", "## 产品体验", "## 工作方式", "## 实证结果", "## 快速开始", "## 深入了解")
+    assert all(heading in text for heading in headings)
+    assert [text.index(heading) for heading in headings] == sorted(text.index(heading) for heading in headings)
+    assert "docs/FRONTIER_2026.md" in text
+    assert "docs/ALGORITHM.md" in text
+    assert "docs/ARCHITECTURE.md" in text
+    # The technical research map owns the bibliography. Keep the same venue
+    # and publication-type evidence requirements there, not in product copy.
     for venue in ("Econometrica", "PNAS", "ICML", "ICLR", "NeurIPS", "ACL 2026", "Neural Networks"):
-        assert venue in text and venue in research
-    assert "AdKDD 2018 Workshop" in text and "非 KDD 主会" in text
+        assert venue in research
+    assert "AdKDD Workshop at KDD" in research and "not the KDD main conference" in research
+    assert "https://doi.org/" not in text
+    assert "## 研究基础" not in text
     assert "arXiv preprint (2026)" in research
     assert "not a main-track experimental paper" in research
     assert "9.20045%" in text and "+0.93791 pp" in text
