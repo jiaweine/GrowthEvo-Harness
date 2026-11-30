@@ -47,16 +47,20 @@ function authStoreSession(payload){
   const expiresIn=Number(payload.expires_in);
   const jwtExpiry=authParseJwtExpiry(accessToken);
   const expiresAt=Number.isFinite(expiresIn)&&expiresIn>0?Math.floor(Date.now()/1000+expiresIn):jwtExpiry;
+  const changed=Boolean(authSession&&authSession.access_token!==accessToken);
   authSession={access_token:accessToken,token_type:'Bearer',expires_at:expiresAt||null};
+  if(changed&&typeof resetAgentIdentity==='function')resetAgentIdentity();
   sessionStorage.setItem(AUTH_SESSION_KEY,JSON.stringify(authSession));
   syncAuthUi();
   return authSession;
 }
 
 function authClearSession(reason='cleared'){
+  const hadSession=Boolean(authSession);
   sessionStorage.removeItem(AUTH_SESSION_KEY);
   authSession=null;
   if(document.body)document.body.dataset.authState=reason==='unauthorized'?'required':'anonymous';
+  if(hadSession&&typeof resetAgentIdentity==='function')resetAgentIdentity();
   syncAuthUi();
 }
 
