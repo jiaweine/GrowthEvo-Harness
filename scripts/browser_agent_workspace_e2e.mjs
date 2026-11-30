@@ -104,6 +104,15 @@ try{
   await wait("document.querySelector('#aw-run-detail')?.textContent.includes('已取消')","confirmed server cancellation");
   assert.equal((await api("/api/agent/runs/"+cancelId)).status,"cancelled");
   assert.equal((await api("/api/campaigns")).filter(c=>c.name===cancelGoal).length,0);
+  // Stop the initial request while the model is still awaiting its first step.
+  await evaluate("go('agent')");
+  await evaluate("document.querySelector('#agent-input').value="+JSON.stringify(marker+"_stop_draft")+";document.querySelector('#agent-form').requestSubmit();true");
+  await wait("!!document.querySelector('[data-agent-progress]') && !!agentActiveRunId","in-flight checkpoint before stop");
+  const stoppedId=await evaluate("agentActiveRunId");
+  await evaluate("document.querySelector('#agent-form button[type=submit]').click();true");
+  await wait("!agentRequestController && !agentCancelPending","stop settled");
+  assert.equal((await api("/api/agent/runs/"+stoppedId)).status,"cancelled");
+  assert.equal((await api("/api/campaigns")).filter(c=>c.name===marker+"_stop_draft").length,0);
   // The native transport uses the same task journal. Start on mobile, inspect
   // and explicitly authorize on desktop, then read the completed record on mobile.
   globalThis.__DEV__=true;
