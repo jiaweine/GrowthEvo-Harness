@@ -201,6 +201,7 @@ async function probeRuntime() {
 }
 
 function renderAuthRequired(error) {
+  if(typeof restoreAgentPortal==='function')restoreAgentPortal();
   runtimeAvailability = 'auth_required';
   runtimeLastError = error || runtimeLastError;
   const view = document.querySelector('#view');
@@ -224,6 +225,7 @@ function renderAuthRequired(error) {
 }
 
 function renderApiUnavailable(error) {
+  if(typeof restoreAgentPortal==='function')restoreAgentPortal();
   runtimeAvailability = useDemo ? 'demo' : 'unavailable';
   runtimeLastError = error || runtimeLastError;
   const view = document.querySelector('#view');
