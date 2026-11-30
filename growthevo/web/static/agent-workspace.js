@@ -41,14 +41,14 @@ function agentWorkspaceThreads(){
   container.innerHTML=agentWorkspaceSessions.slice().reverse().map(item=>
     '<button type="button" class="aw-thread '+(item.id===agentWorkspaceActive?'active':'')+'" data-aw-thread="'+item.id+'" aria-pressed="'+(item.id===agentWorkspaceActive)+'"><span aria-hidden="true">◈</span><span>'+esc(item.title)+'</span></button>').join('');
   container.querySelectorAll('[data-aw-thread]').forEach(button=>button.onclick=()=>{
-    if(agentRequestController){toast('请先停止当前任务');return;}
+    if(agentRequestController||agentCancelPending){toast('请先停止当前任务');return;}
     const next=agentWorkspaceSessions.find(item=>item.id===Number(button.dataset.awThread));
     if(!next||next.id===agentWorkspaceActive)return;
     storeWorkspaceSession();restoreWorkspaceSession(next);setAwPanel('history',false);
   });
 }
 function newAgentWorkspaceSession(){
-  if(agentRequestController){toast('请先停止当前任务');return;}
+  if(agentRequestController||agentCancelPending){toast('请先停止当前任务');return;}
   if(agentWorkspaceSessions.length>=30){toast('本页会话已达 30 个；重新打开页面可查看服务端任务记录。');return;}
   storeWorkspaceSession();
   const next={id:++agentWorkspaceCounter,title:'新会话 '+agentWorkspaceCounter,nodes:null,draft:''};
@@ -108,6 +108,7 @@ async function refreshAgentWorkspaceHistory(){
 async function inspectAgentWorkspaceRun(id){
   const target=$('#aw-run-detail');if(!target||useDemo)return;
   const epoch=++awDetailEpoch;awRunId=id;
+  document.querySelectorAll('[data-aw-run]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.awRun===id)));
   setAwPanel('context',true);
   // At narrow widths the inspector and history are mutually exclusive overlays.
   if(matchMedia('(max-width:1100px)').matches)setAwPanel('history',false);
@@ -157,8 +158,9 @@ async function inspectAgentWorkspaceRun(id){
 async function agentWorkspaceTelemetry(){
   const target=$('#aw-telemetry'),list=$('#aw-tool-list');if(!target||!list)return;
   if(useDemo){target.textContent='演示模式 · 不产生真实轨迹';list.textContent='实际工具需要连接 API';return;}
+  const identity=agentIdentityEpoch;
   const [tools,readiness]=await Promise.allSettled([api('/api/agent/tools'),api('/api/evolution/readiness')]);
-  if(!target.isConnected||!list.isConnected)return;
+  if(identity!==agentIdentityEpoch||!target.isConnected||!list.isConnected)return;
   if(tools.status==='fulfilled'){
     const rows=Array.isArray(tools.value)?tools.value:[];
     list.innerHTML=rows.length?rows.map(tool=>'<div class="aw-capability"><span aria-hidden="true">◇</span><div><strong>'+esc(WORKSPACE_TOOL_LABELS[tool.name]||tool.name)+'</strong><small>'+esc(WORKSPACE_EFFECT_LABELS[tool.effect]||'权限由服务端决定')+'</small></div></div>').join(''):'<p class="aw-empty">暂无已注册工具</p>';
