@@ -186,3 +186,16 @@ body.agent-workspace-route.sidebar-collapsed .app-shell{grid-template-columns:64
 .agent-request-options p{font-size:10px;margin:7px 0}
 .agent-step-context{display:block;margin-top:4px;line-height:1.5;word-break:break-word;color:var(--muted);text-align:left!important}
 @media(max-width:760px){.agent-request-options[open]{max-height:150px;overflow:auto}.agent-request-options :is(select,input,textarea){font-size:16px}}
+
+/* Keep the primary task content visible on small screens; no light fallback
+   buttons in the Nightfall results. */
+.aw-messages .agent-plan-actions button,.aw-messages .agent-plan-actions button:last-child{background:var(--cyber-raised);border:1px solid #355a66;color:var(--accent)}
+.aw-messages .agent-plan-actions button:hover{border-color:var(--accent)}
+.aw-messages .agent-plan-card[data-agent-run-status="needs_consent"] .agent-plan-head strong,.aw-messages .agent-plan-card[data-agent-run-status="needs_approval"] .agent-plan-head strong{color:var(--amber)}
+.aw-messages .agent-plan-card[data-agent-run-status="cancelled"] .agent-plan-head strong,.aw-messages .agent-plan-card[data-agent-run-status="blocked"] .agent-plan-head strong{color:#ff7b95}
+@media(max-width:760px){
+ .aw-composer-mount #agent-input{min-height:44px;height:58px;resize:none}
+ .aw-composer-mount #agent-form{padding:10px}
+ .aw-composer-mount .composer-tools{margin-top:5px;padding-top:5px}
+ .aw-conversations,.aw-participants{width:100%;max-width:100%;box-shadow:none}
+}

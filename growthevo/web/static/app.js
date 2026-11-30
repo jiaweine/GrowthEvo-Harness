@@ -160,6 +160,7 @@ function syncBackdrop(){
 function appendAgentMessage(role,text){
   const target=$('#agent-body');
   if(!target)return;
+  if(role==='user')target.querySelector('.agent-onboarding')?.remove();
   const label=role==='user'?'你':'智能体助手';
   const avatar=role==='user'?'我':'✦';
   target.insertAdjacentHTML('beforeend',`<div class="chat-row"><div class="chat-avatar ${role==='user'?'user':'agent'}">${avatar}</div><div><div class="chat-name">${label}</div><div class="bubble">${esc(text)}</div></div></div>`);

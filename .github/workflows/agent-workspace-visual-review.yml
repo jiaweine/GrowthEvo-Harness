@@ -92,12 +92,13 @@ jobs:
             await shot('desktop-inspector',"!!document.querySelector('#aw-resume-run')");
             await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
             await evaluate("document.querySelector('#aw-close-context').click();setAwPanel('history',false);true");
+            await evaluate("document.querySelector('#agent-body').scrollTop=document.querySelector('#agent-body').scrollHeight;true");
             await shot('mobile-task',"getComputedStyle(document.querySelector('#aw-history-panel')).display==='none' && getComputedStyle(document.querySelector('#aw-context-panel')).display==='none'");
             await evaluate("document.querySelector('#aw-history-toggle').click();true");
             await shot('mobile-history',"getComputedStyle(document.querySelector('#aw-history-panel')).display!=='none'");
             await evaluate("document.querySelector('[data-aw-run]').click();true");
             await shot('mobile-inspector',"getComputedStyle(document.querySelector('#aw-context-panel')).display!=='none' && !!document.querySelector('#aw-resume-run')");
-            writeFileSync(output+'/capture.json',JSON.stringify({source_commit:process.env.GITHUB_SHA,product_commit:'ec8fdccdf6b87a3e58062b71d735f5173488a5ba',mode:'isolated API + PostgreSQL; deterministic model fixture',viewports:{desktop:[1536,1024],mobile_web:[390,844]},rendered_chinese_fonts:fonts,note:'actual Chromium UI; no production model or real customer data'},null,2)+'\n');
+            writeFileSync(output+'/capture.json',JSON.stringify({source_commit:process.env.GITHUB_SHA,product_commit:'46587c59372d952db68006efaef46ebda88c3375',mode:'isolated API + PostgreSQL; deterministic model fixture',viewports:{desktop:[1536,1024],mobile_web:[390,844]},rendered_chinese_fonts:fonts,note:'actual Chromium UI; no production model or real customer data'},null,2)+'\n');
           }finally{ws.close();}
           JS
       - name: Store verified captures on review branch
