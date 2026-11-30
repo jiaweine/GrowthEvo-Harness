@@ -110,6 +110,7 @@ function setAgentAvailability(state, detail = '') {
     dot.style.background = state === 'ai' ? 'var(--green)' : state === 'busy' || state === 'auth' ? 'var(--amber)' : 'var(--muted)';
   }
   document.body.dataset.agentRuntime = state;
+  if(typeof updateAgentWorkspaceMode==='function')updateAgentWorkspaceMode();
 }
 
 function runtimeWorkspaceLabel() {
