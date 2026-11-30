@@ -25,6 +25,7 @@ export default function AgentWorkspace({onNavigate,onChanged}:Props){
   const [mode,setMode]=useState<"execute"|"plan">("execute");
   const [goal,setGoal]=useState("");const [budget,setBudget]=useState("");const [metric,setMetric]=useState("incremental_profit");const [guardrails,setGuardrails]=useState("");
   const [authorizedGoal,setAuthorizedGoal]=useState<string|null>(null);const consent=authorizedGoal!==null&&authorizedGoal===goal.trim();const [directory,setDirectory]=useState<AgentDirectory|null>(null);
+  const [composerOpen,setComposerOpen]=useState(true);
   const [panel,setPanel]=useState<"task"|"history"|"tools">("task");const [filter,setFilter]=useState<"all"|"recoverable">("all");
   const [registered,setRegistered]=useState<{name:string;effect:string}[]>([]);
   const [run,setRun]=useState<AgentRun|null>(null);const [plan,setPlan]=useState<AgentPlan|null>(null);const [events,setEvents]=useState<AgentEvent[]>([]);
@@ -43,7 +44,7 @@ export default function AgentWorkspace({onNavigate,onChanged}:Props){
   },[]);
   const inspect=async(id:string)=>{
     if(op.current||stopRequest.current)return;
-    setAuthorizedGoal(null);setAudit(false);
+    setAuthorizedGoal(null);setAudit(false);setComposerOpen(false);
     read.current?.abort();const c=new AbortController();read.current=c;selected.current=id;setPanel("task");setDetailBusy(true);setError(null);setPlan(null);setRun(null);setEvents([]);setProgress(null);
     try{
       const [detail,log]=await Promise.all([getAgentRun(id,c.signal),getAgentEvents(id,c.signal)]);
@@ -79,7 +80,7 @@ export default function AgentWorkspace({onNavigate,onChanged}:Props){
     try{
       if(!existing&&mode==="plan"){
         const result=await planAgent({goal:text,primary_metric:metric,budget_limit:cap,guardrails:rules},c.signal);
-        if(canUpdate(c.signal))setPlan(result);
+        if(canUpdate(c.signal)){setPlan(result);setGoal("");setComposerOpen(false);}
         return;
       }
       let result:AgentRun;
@@ -97,7 +98,7 @@ export default function AgentWorkspace({onNavigate,onChanged}:Props){
         result=await runAgent(text,request_id,allow,c.signal);
       }
       if(!canUpdate(c.signal))return;
-      setRun(result);selected.current=result.run_id||null;
+      setRun(result);selected.current=result.run_id||null;setComposerOpen(false);if(!existing)setGoal("");
       if(result.has_draft_write)onChanged();
       if(result.run_id){
         try{const log=await getAgentEvents(result.run_id,c.signal);if(canUpdate(c.signal))setEvents(log);}catch{}
@@ -120,6 +121,26 @@ export default function AgentWorkspace({onNavigate,onChanged}:Props){
     if(!needsConsent){void execute(id,false);return;}
     Alert.alert("本次草案授权","仅允许此次继续执行时创建活动草案，不含发布、发送或审批。",[{text:"返回",style:"cancel"},{text:"授权并继续",onPress:()=>void execute(id,true)}]);
   };
+  // Observe a selected server task even when another device is executing it.
+  // Use a separate read-only controller; never restart tools from a refresh.
+  const observedId=run?.run_id,observedStatus=run?.status;
+  useEffect(()=>{
+    if(!observedId||!observedStatus||!stoppable.has(observedStatus)||busy||stopping||detailBusy||panel!=="task")return;
+    const c=new AbortController();let timer:ReturnType<typeof setTimeout>;
+    const tick=async()=>{
+      if(!canUpdate(c.signal)||selected.current!==observedId||op.current||stopRequest.current)return;
+      try{
+        const [detail,log]=await Promise.all([getAgentRun(observedId,c.signal),getAgentEvents(observedId,c.signal)]);
+        if(canUpdate(c.signal)&&selected.current===observedId&&!op.current&&!stopRequest.current){
+          setRun(detail);setEvents(log);
+          if(detail.status!==observedStatus){void refresh();if(detail.has_draft_write)onChanged();}
+        }
+      }catch{/* Keep the last confirmed snapshot; manual refresh remains available. */}
+      if(canUpdate(c.signal))timer=setTimeout(tick,3000);
+    };
+    timer=setTimeout(tick,3000);
+    return()=>{c.abort();clearTimeout(timer);};
+  },[observedId,observedStatus,busy,stopping,detailBusy,panel]);
   const blocked=busy||stopping||detailBusy;
   const planTitle=plan?.artifacts?.find(a=>a.type==="StrategyProposal")?.title;
   const list=(directory?.items||[]).filter(item=>filter==="all"||item.resumable);
@@ -132,14 +153,14 @@ export default function AgentWorkspace({onNavigate,onChanged}:Props){
       {panel==="history"?<><View style={s.row}><Text style={s.heading}>服务端任务</Text><Button label={filter==="all"?"全部任务":"仅可恢复"} onPress={()=>setFilter(v=>v==="all"?"recoverable":"all")}/></View><Text style={s.small}>最近 30 条 · 同一身份可在 Web 与 App 查看。不自动重放工具。</Text>{!directory?<ActivityIndicator color={C.accent}/>:list.length===0?<View style={s.card}><Text style={s.small}>{directory.mode==="demo"?"演示不生成真实执行记录。":"暂无匹配任务"}</Text></View>:list.map(item=><Pressable accessibilityRole="button" key={item.run_id} disabled={blocked} onPress={()=>void inspect(item.run_id)} style={s.card}><View style={s.row}><Text style={s.heading}>{status(item.status)}</Text><Text style={s.small}>{item.tool_calls} 步</Text></View><Text style={s.small}>{stamp(item.updated_at)} {item.resumable?"· 可继续":""}</Text><Text style={s.mono}>{item.run_id}</Text></Pressable>)}</>:null}
       {panel==="tools"?<><Text style={s.heading}>当前服务端工具</Text><Text style={s.small}>能力清单来自 API；网页操作必须由网页实际回执，App 不代签。</Text>{registered.length===0?<Text style={s.small}>暂无可读取的工具注册表</Text>:registered.map(item=><View key={item.name} style={s.card}><Text style={s.text}>{tools[item.name]||item.name}</Text><Text style={s.small}>{({read:"只读",navigation:"网页导航",draft:"须明确授权",approval:"人工处理",ui_intent:"网页回执"} as Record<string,string>)[item.effect]||item.effect}</Text></View>)}</>:null}
       {panel==="task"?<>
-        <View style={s.card}><View style={s.row}><Text style={s.heading}>设定任务目标</Text><Text style={s.small}>{directory?.mode==="demo"?"演示":mode==="execute"?"受控执行":"策略建议"}</Text></View>
+        {!composerOpen&&!busy?<Button label="展开任务输入" onPress={()=>{setComposerOpen(true);setAuthorizedGoal(null);}} disabled={blocked}/>:null}
+        {composerOpen?<View style={s.card}><View style={s.row}><Text style={s.heading}>设定任务目标</Text><Text style={s.small}>{directory?.mode==="demo"?"演示":mode==="execute"?"受控执行":"策略建议"}</Text></View>
           <View style={s.segment}>{(["execute","plan"] as const).map(value=><Pressable key={value} accessibilityRole="button" accessibilityState={{selected:mode===value,disabled:blocked}} disabled={blocked} onPress={()=>{setMode(value);setAuthorizedGoal(null);}} style={[s.segmentItem,mode===value&&s.segmentActive]}><Text style={[s.small,mode===value&&{color:C.accent}]}>{value==="execute"?"执行模式":"策略模式"}</Text></Pressable>)}</View>
           <TextInput accessibilityLabel="任务指令" editable={!blocked} multiline maxLength={4000} value={goal} onChangeText={value=>{setAuthorizedGoal(null);setGoal(value);}} style={[s.input,{minHeight:85,textAlignVertical:"top"}]} placeholder="描述目标、范围与期望结果…" placeholderTextColor={C.muted}/>
           {mode==="plan"?<><Text style={s.small}>主要指标</Text><View style={s.rowWrap}>{[["incremental_profit","增量利润"],["incremental_conversion","增量转化"],["incremental_revenue","增量收入"],["retention","留存"]].map(([id,label])=><Pressable key={id} disabled={blocked} accessibilityRole="button" accessibilityState={{selected:metric===id}} onPress={()=>setMetric(id)} style={[s.chip,metric===id&&s.segmentActive]}><Text style={[s.small,metric===id&&{color:C.accent}]}>{label}</Text></Pressable>)}</View><TextInput editable={!blocked} accessibilityLabel="预算上限" keyboardType="decimal-pad" value={budget} onChangeText={setBudget} style={s.input} placeholder="预算上限（可选）" placeholderTextColor={C.muted}/><TextInput editable={!blocked} accessibilityLabel="风险约束" multiline value={guardrails} onChangeText={setGuardrails} style={s.input} placeholder="风险约束，每行一项" placeholderTextColor={C.muted}/></>:<Pressable disabled={blocked||directory?.mode==="demo"||goal.trim().length<3} accessibilityRole="checkbox" accessibilityState={{checked:consent,disabled:blocked||directory?.mode==="demo"||goal.trim().length<3}} onPress={()=>setAuthorizedGoal(consent?null:goal.trim())} style={s.check}><View style={[s.checkbox,consent&&{backgroundColor:C.accent}]}><Text style={{color:C.bg,fontWeight:"800"}}>{consent?"✓":""}</Text></View><Text style={[s.small,{flex:1}]}>仅本次任务授权创建活动草案，不含发布或审批</Text></Pressable>}
           <Button primary label={busy?"执行中…":mode==="plan"?"生成策略":"开始任务"} disabled={blocked||!goal.trim()} onPress={()=>void execute(undefined,mode==="execute"&&consent)}/>
-          {busy?<Button label={stopping?"停止确认中…":"停止任务"} disabled={stopping} onPress={()=>confirmStop()}/>:null}
-        </View>
-        {busy?<View style={s.card} accessibilityLiveRegion="polite"><ActivityIndicator color={C.accent}/><Text style={s.heading}>{progress?status(progress.status):"等待服务端响应"}</Text><Text style={s.small}>{progress?progress.tool_calls+" 个已记录步骤 · "+progress.event_count+" 个审计事件":"尚无已确认步骤"}</Text>{progress?.steps.map((step,index)=><Step key={index} step={step} index={index}/>)}</View>:null}
+        </View>:null}
+        {busy?<View style={s.card} accessibilityLiveRegion="polite"><ActivityIndicator color={C.accent}/><Text style={s.heading}>{progress?status(progress.status):"等待服务端响应"}</Text><Text style={s.small}>{progress?progress.tool_calls+" 个已记录步骤 · "+progress.event_count+" 个审计事件":"尚无已确认步骤"}</Text>{progress?.steps.map((step,index)=><Step key={index} step={step} index={index}/>)}<Button label={stopping?"停止确认中…":"停止任务"} disabled={stopping} onPress={()=>confirmStop()}/></View>:null}
         {detailBusy?<ActivityIndicator color={C.accent}/>:null}
         {plan?<View style={s.card}><Text style={s.kicker}>{plan.planner_audit?.accepted?"方案与审核已通过":"规则安全规划"}</Text><Text style={s.heading}>{planTitle||"受控增长策略"}</Text>{plan.claims?.filter(x=>x.text).map((claim,index)=><Text key={index} style={s.text}>{claim.type} · {claim.text}</Text>)}{plan.artifacts?.filter(x=>x.title).map((item,index)=><Text key={index} style={s.small}>{item.title}</Text>)}<Text style={s.small}>下一步 · {plan.next_gate||"人工核对"}</Text></View>:null}
         {run?<View style={s.card}><Text style={s.kicker}>服务端运行结果</Text><Text style={[s.heading,{color:run.status==="needs_consent"?C.amber:run.status==="completed"?C.green:C.ink}]}>{status(run.status)}</Text><Text style={s.text}>{run.message}</Text>{run.run_id?<Text selectable style={s.mono}>{run.run_id}</Text>:null}<View style={s.row}><Text style={s.small}>工具步骤 {run.steps?.length||0}</Text><Text style={s.small}>草案写入 {run.has_draft_write?"有记录":"无记录"}</Text></View>{run.steps?.map((step,index)=><Step key={index} step={step} index={index}/>)}
