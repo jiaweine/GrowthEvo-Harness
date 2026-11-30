@@ -104,5 +104,35 @@ try{
   await wait("document.querySelector('#aw-run-detail')?.textContent.includes('已取消')","confirmed server cancellation");
   assert.equal((await api("/api/agent/runs/"+cancelId)).status,"cancelled");
   assert.equal((await api("/api/campaigns")).filter(c=>c.name===cancelGoal).length,0);
-  console.log("AGENT_WORKSPACE_POSTGRES_BROWSER_PASS",runId,cancelId);
+  // The native transport uses the same task journal. Start on mobile, inspect
+  // and explicitly authorize on desktop, then read the completed record on mobile.
+  globalThis.__DEV__=true;
+  process.env.EXPO_PUBLIC_GROWTHEVO_API="http://127.0.0.1:8767";
+  const mobile=await import("../apps/mobile/src/api.ts");
+  const mobileGoal=marker+"_mobile_draft";
+  const {request_id}=await mobile.getAgentRequestId();
+  const mobileId="op_"+request_id;
+  const pendingMobile=mobile.runAgent(mobileGoal,request_id,false);
+  let live=null;
+  for(let attempt=0;attempt<30;attempt++){
+    try{live=await mobile.getAgentProgress(mobileId);if(live.status==="running")break;}catch{}
+    await sleep(100);
+  }
+  assert.equal(live?.status,"running");
+  assert.equal((await pendingMobile).status,"needs_consent");
+  assert.ok((await mobile.getAgentDirectory()).items.some(item=>item.run_id===mobileId));
+  await call("Emulation.setDeviceMetricsOverride",{width:1536,height:1024,deviceScaleFactor:1,mobile:false});
+  await evaluate("go('agent')");
+  await evaluate("refreshAgentWorkspaceHistory()");
+  const selector=JSON.stringify('[data-aw-run="'+mobileId+'"]');
+  await wait("!!document.querySelector("+selector+")","native-created task in desktop history");
+  await evaluate("document.querySelector("+selector+").click();true");
+  await wait("!!document.querySelector('#aw-resume-run')","native task inspector");
+  await evaluate("document.querySelector('#aw-resume-run').click();true");
+  const cardSelector=JSON.stringify('[data-agent-run-id="'+mobileId+'"]');
+  await wait("!agentRequestController && document.querySelector("+cardSelector+")?.dataset.agentRunStatus==='completed'","desktop completes native-started task");
+  assert.equal((await mobile.getAgentRun(mobileId)).status,"completed");
+  assert.ok((await mobile.getAgentEvents(mobileId)).some(event=>event.type==="browser_receipt"));
+  assert.equal((await api("/api/campaigns")).filter(c=>c.name===mobileGoal&&c.status==="Draft").length,1);
+  console.log("AGENT_WORKSPACE_POSTGRES_BROWSER_PASS",runId,cancelId,mobileId);
 }finally{ws.close()}
