@@ -6,6 +6,7 @@ PostgreSQL draft path remain active.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 
@@ -35,6 +36,7 @@ def main() -> None:
                 raise ValueError("only explicit test goals are accepted")
             previous = ctx["previous_steps"]
             if not previous:
+                await asyncio.sleep(1.6)
                 return {"kind": "tool", "tool": "workspace.read",
                         "arguments_json": '{"section":"campaigns"}', "message": ""}
             if len(previous) == 1:
