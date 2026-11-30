@@ -2,7 +2,7 @@ name: Native Android product visual review
 on:
   push:
     branches: [docs/native-mobile-visual-review]
-    paths: ['.github/workflows/native-mobile-visual-review.yml']
+    paths: ['.github/workflows/native-mobile-visual-review.yml', 'apps/mobile/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -118,7 +118,10 @@ jobs:
               raise RuntimeError("Native UI label not visible: " + label)
 
           def tap(label):
-              node = wait(label)
+              wait(label)
+              node = next((n for n in nodes() if n.get("text") == label or n.get("content-desc") == label), None)
+              if node is None:
+                  raise RuntimeError("Exact native UI target not found: " + label)
               a,b,c,d = map(int, re.findall(r"\d+", node.attrib["bounds"]))
               adb("shell", "input", "tap", str((a+c)//2), str((b+d)//2))
 
@@ -143,6 +146,7 @@ jobs:
           capture("customer-value", "RFM")
           (root / "capture.json").write_text(json.dumps({
               "source_commit": os.environ["GITHUB_SHA"],
+              "product_main_commit": "2f55570899a35ccaaf4293948927bf88cea0ce3d",
               "platform": "Android native emulator",
               "package": "ai.growthevo.mobile",
               "mode": "demo",

@@ -99,10 +99,6 @@ function AppBody() {
     }
   };
 
-  if (!data && !error) {
-    return <View style={styles.center}><ActivityIndicator size="large" color={NIGHTFALL.accent} /></View>;
-  }
-
   const online = Boolean(data) && !error;
 
   return (
@@ -132,6 +128,8 @@ function AppBody() {
             </Pressable>
           </View>
         ) : null}
+
+        {!data && !error ? <View style={{paddingVertical:30}}><ActivityIndicator size="large" color={NIGHTFALL.accent} /></View> : null}
 
         {tab === "home" && data ? (
           <>
@@ -238,7 +236,7 @@ function ApprovalCard({
 
 function TabButton({ active, label, icon, onPress, count }: { active: boolean; label: string; icon: string; onPress: () => void; count?: number }) {
   return (
-    <Pressable onPress={onPress} style={styles.tabButton}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected:active}} onPress={onPress} style={styles.tabButton}>
       <View><Text style={[styles.tabIcon, active && styles.tabActive]}>{icon}</Text>{count ? <View style={styles.count}><Text style={styles.countText}>{count}</Text></View> : null}</View>
       <Text style={[styles.tabText, active && styles.tabActive]}>{label}</Text>
     </Pressable>
