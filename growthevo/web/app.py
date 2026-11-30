@@ -847,6 +847,14 @@ def create_app() -> Any:
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
+    @app.get("/api/agent/runs", tags=["agent"])
+    def agent_run_directory(limit: int = Query(default=30, ge=1, le=100),
+                            authorization: str | None = Header(default=None)) -> dict[str, Any]:
+        traces, _, _, _ = authorized_execution(authorization)
+        return {"items": [] if settings.synthetic_data else traces.summaries(limit),
+                "limit": limit, "durability": traces.durability,
+                "mode": "demo" if settings.synthetic_data else "api"}
+
     @app.get("/api/agent/runs/{run_id}", tags=["agent"])
     def agent_run_detail(run_id: str, authorization: str | None = Header(default=None)) -> dict[str, Any]:
         traces, _, _, _ = authorized_execution(authorization)
