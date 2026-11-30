@@ -79,12 +79,18 @@ def test_authenticated_execution_never_uses_caller_selected_scopes(authenticated
         assert set(directory["items"][0]) == {"run_id", "status", "tool_calls", "durability",
                                               "resumable", "has_draft_write", "started_at", "updated_at"}
         assert result["ui_confirmation_token"] not in json.dumps(directory)
+        progress = client.get(f"/api/agent/runs/{run_id}/progress", headers=alice).json()
+        assert progress["status"] == "awaiting_ui_confirmation"
+        assert progress["tool_calls"] == 2
+        assert progress["event_count"] > 0
+        assert result["ui_confirmation_token"] not in json.dumps(progress)
+        assert "private" not in progress and "ui_confirmation_token" not in progress
         assert client.get("/api/agent/runs", headers=bob).json()["items"] == []
         assert client.get("/api/agent/runs").status_code == 401
         assert client.get("/api/agent/runs?limit=101", headers=alice).status_code == 422
         assert client.get("/api/agent/runs?limit=0", headers=alice).status_code == 422
         path = f"/api/agent/runs/{run_id}"
-        for suffix in ("", "/events"):
+        for suffix in ("", "/events", "/progress"):
             assert client.get(path + suffix, headers=bob).status_code == 404
         for suffix in ("/resume", "/cancel"):
             assert client.post(path + suffix, headers=bob, json={}).status_code == 404
