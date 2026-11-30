@@ -206,6 +206,18 @@ class RunJournal:
             })
         return result
 
+    def progress(self, run_id: str) -> dict[str, Any]:
+        """One atomic snapshot for polling; never expose private state or UI tokens."""
+        row = self.backend.get(self.scope, "runs", run_id)
+        public = self._public(row)
+        events = row.get("events", [])
+        return {"run_id": run_id, "status": public["status"],
+                "tool_calls": public.get("tool_calls", 0),
+                "steps": public.get("steps", []),
+                "resumable": public["resumable"], "durability": self.durability,
+                "event_count": len(events),
+                "last_event": deepcopy(events[-1]) if events else None}
+
     def events(self, run_id: str) -> list[dict[str, Any]]:
         return deepcopy(self.backend.get(self.scope, "runs", run_id)["events"])
 
