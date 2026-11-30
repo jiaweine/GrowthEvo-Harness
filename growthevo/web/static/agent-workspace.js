@@ -39,7 +39,7 @@ function restoreWorkspaceSession(next){
   $('#agent-plan-metric').value=next.plan?.metric||'incremental_profit';
   $('#agent-plan-budget').value=next.plan?.budget||'';
   $('#agent-plan-guardrails').value=next.plan?.guardrails||'';
-  const consent=$('#agent-draft-consent');if(consent)consent.checked=false;
+  clearAgentDraftConsent();
   body.scrollTop=body.scrollHeight;
   agentWorkspaceThreads();updateAgentWorkspaceMode();
 }
@@ -70,8 +70,8 @@ function clearAgentWorkspaceSession(){
   awHistoryEpoch++;awDetailEpoch++;awRunId=null;awRunFilter='all';
   agentWorkspaceSessions.splice(0,agentWorkspaceSessions.length,{id:1,title:'当前会话',nodes:null,draft:''});
   agentWorkspaceActive=agentWorkspaceCounter=1;
-  const body=$('#agent-body'),input=$('#agent-input'),consent=$('#agent-draft-consent');
-  if(body)renderAgent();if(input)input.value='';if(consent)consent.checked=false;
+  const body=$('#agent-body'),input=$('#agent-input');
+  if(body)renderAgent();if(input)input.value='';clearAgentDraftConsent();
   for(const id of ['aw-run-list','aw-run-detail','aw-tool-list','aw-telemetry']){const el=document.getElementById(id);if(el)el.textContent='工作区身份已清除，请重新连接。';}
   agentWorkspaceThreads();
 }
@@ -82,7 +82,7 @@ function updateAgentWorkspaceMode(){
   if(mode){mode.textContent=strategy?'策略模式 ▾':'执行模式 ▾';mode.setAttribute('aria-label',strategy?'当前策略模式，切换执行模式':'当前执行模式，切换策略模式');mode.disabled=Boolean(agentRequestController)||agentCancelPending;}
   if(hint)hint.textContent=useDemo?'演示模式 · 不调用真实模型':strategy?'生成建议与实验方案，不执行工具':'读取工作区、调用受控工具，写入草案需单次授权';
   if(label)label.hidden=strategy||useDemo;
-  if(consent){if(strategy||useDemo)consent.checked=false;consent.disabled=strategy||useDemo||Boolean(agentRequestController)||agentCancelPending;}
+  if(consent){if(strategy||useDemo)clearAgentDraftConsent();consent.disabled=strategy||useDemo||Boolean(agentRequestController)||agentCancelPending;}
   const runtime=$('#aw-runtime');if(runtime){runtime.textContent=$('.online-text')?.textContent||'连接待确认';runtime.title=$('.online-text')?.title||'';}
 }
 function setAwPanel(name,show){
@@ -116,6 +116,7 @@ async function refreshAgentWorkspaceHistory(){
 async function inspectAgentWorkspaceRun(id){
   const target=$('#aw-run-detail');if(!target||useDemo)return;
   const epoch=++awDetailEpoch;awRunId=id;
+  const isCurrent=()=>epoch===awDetailEpoch&&target.isConnected&&awRunId===id;
   document.querySelectorAll('[data-aw-run]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.awRun===id)));
   setAwPanel('context',true);
   // At narrow widths the inspector and history are mutually exclusive overlays.
@@ -145,17 +146,17 @@ async function inspectAgentWorkspaceRun(id){
     const resume=$('#aw-resume-run');if(resume)resume.onclick=async()=>{
       const allow=run.status==='needs_consent'&&window.confirm('仅授权本次继续执行时创建活动草案，不包含发送、发布或审批。确认授权？');
       if(run.status==='needs_consent'&&!allow)return;
-      await resumeAgentRun(id,{allowDrafts:allow});if($('#aw-run-detail'))await inspectAgentWorkspaceRun(id);
+      await resumeAgentRun(id,{allowDrafts:allow});if(isCurrent())await inspectAgentWorkspaceRun(id);
     };
     const confirm=$('#aw-confirm-run');if(confirm)confirm.onclick=async()=>{
       if(!window.confirm('执行服务端记录中待确认的站内界面操作？'))return;
-      await resumeAgentRun(id,{confirmPending:true,allowDrafts:false});if($('#aw-run-detail'))await inspectAgentWorkspaceRun(id);
+      await resumeAgentRun(id,{confirmPending:true,allowDrafts:false});if(isCurrent())await inspectAgentWorkspaceRun(id);
     };
     const cancel=$('#aw-cancel-run');if(cancel)cancel.onclick=async()=>{
       if(!window.confirm('停止此任务？已完成的草案写入仍会保留。'))return;
       cancel.disabled=true;
-      try{await api(path+'/cancel',{method:'POST'});if(target.isConnected){await inspectAgentWorkspaceRun(id);void refreshAgentWorkspaceHistory();}}
-      catch(error){if(target.isConnected){cancel.disabled=false;toast('停止未确认，请刷新后核对状态');}}
+      try{await api(path+'/cancel',{method:'POST'});if(isCurrent())await inspectAgentWorkspaceRun(id);if(target.isConnected)void refreshAgentWorkspaceHistory();}
+      catch(error){if(isCurrent()){cancel.disabled=false;toast('停止未确认，请刷新后核对状态');}}
     };
   }catch(error){
     if(epoch!==awDetailEpoch||!target.isConnected)return;
@@ -211,7 +212,7 @@ async function renderAgentWorkspace(){
   $('#aw-refresh-history').onclick=()=>void refreshAgentWorkspaceHistory();
   $('#aw-run-filter').value=awRunFilter;
   $('#aw-run-filter').onchange=event=>{awRunFilter=event.target.value;void refreshAgentWorkspaceHistory();};
-  view.querySelectorAll('[data-aw-prompt]').forEach(button=>button.onclick=()=>{const field=$('#agent-input');if(field&&!agentRequestController){field.value=button.dataset.awPrompt;field.focus();}});
+  view.querySelectorAll('[data-aw-prompt]').forEach(button=>button.onclick=()=>{const field=$('#agent-input');if(field&&!agentRequestController){clearAgentDraftConsent();field.value=button.dataset.awPrompt;field.focus();}});
   view.dataset.renderedRoute='agent';void agentWorkspaceTelemetry();void refreshAgentWorkspaceHistory();
   if(awRunId&&contextOpen==='true')void inspectAgentWorkspaceRun(awRunId);
 }
