@@ -172,7 +172,7 @@ function appendAgentPending(){
   if(!target)return null;
   const row=document.createElement('div');
   row.className='chat-row agent-pending-row';
-  row.innerHTML='<div class="chat-avatar agent">✦</div><div><div class="chat-name">智能体助手</div><div class="bubble agent-pending"><span></span>正在读取工作区并执行受控工具…</div></div>';
+  row.innerHTML='<div class="chat-avatar agent">✦</div><div><div class="chat-name">智能体助手</div><div class="bubble agent-pending"><span></span>正在等待服务端确认任务…</div><div class="agent-progress-detail" aria-live="polite">尚无已记录步骤</div></div>';
   target.appendChild(row);
   target.scrollTop=target.scrollHeight;
   return row;
@@ -421,12 +421,52 @@ async function continueAgentExecution(result,signal,allowDrafts=false){
   return result;
 }
 
+// Poll only committed journal checkpoints. Never replay tools from a poll.
+function watchAgentRun(runId,pending,requestSignal){
+  if(!runId||!pending)return ()=>{};
+  const controller=new AbortController(),identity=agentIdentityEpoch;
+  let timer=null,lastCount=-1,readFailures=0;
+  const stop=()=>{controller.abort();clearTimeout(timer);requestSignal?.removeEventListener('abort',stop);};
+  const update=async()=>{
+    if(controller.signal.aborted||identity!==agentIdentityEpoch||!pending.isConnected)return;
+    try{
+      const snapshot=await api('/api/agent/runs/'+encodeURIComponent(runId)+'/progress',{signal:controller.signal});
+      if(controller.signal.aborted||identity!==agentIdentityEpoch||!pending.isConnected)return;
+      if(snapshot.run_id!==runId)throw Error('unexpected progress record');
+      readFailures=0;lastCount=snapshot.event_count;
+      const steps=Array.isArray(snapshot.steps)?snapshot.steps:[];
+      const last=steps.at(-1);
+      const status=AGENT_STATUS_LABELS[snapshot.status]||'等待服务端状态';
+      const event=snapshot.last_event?.type;
+      const phase=event==='tool_prepared'?' · 工具已准备，等待执行结果':event==='tool_completed'?' · 工具结果已记录':'';
+      pending.dataset.agentProgress=String(lastCount);
+      pending.querySelector('.agent-pending').textContent=status+' · '+String(snapshot.tool_calls||0)+' 个已记录步骤'+phase;
+      const detail=pending.querySelector('.agent-progress-detail');
+      if(detail)detail.textContent=last?(AGENT_TOOL_LABELS[last.tool]||'受控操作')+' · '+agentStepOutcomeLabel(last):'服务端已记录任务，等待首个工具结果';
+    }catch(error){
+      if(controller.signal.aborted||identity!==agentIdentityEpoch)return;
+      // 404 before the start transaction is normal. No successful action implied.
+      if(error?.status!==404&&++readFailures>=2){
+        const detail=pending.querySelector('.agent-progress-detail');
+        if(detail)detail.textContent='暂时无法读取实时进度；最终结果仍需服务端确认。';
+      }
+    }
+    if(!controller.signal.aborted)timer=setTimeout(update,1200);
+  };
+  if(requestSignal?.aborted){stop();return stop;}
+  requestSignal?.addEventListener('abort',stop,{once:true});
+  timer=setTimeout(update,250);
+  return stop;
+}
+
 async function resumeAgentRun(runId,options={}){
   if(agentRequestController||agentCancelPending){toast('请先停止当前任务');return;}
   const controller=new AbortController(),identity=agentIdentityEpoch;
   const allowDrafts=options.allowDrafts===true;
   if($('#agent-draft-consent'))$('#agent-draft-consent').checked=false;
   agentRequestController=controller;agentActiveRunId=runId;setAgentBusy(true);
+  const pendingRow=appendAgentPending();
+  const stopProgress=watchAgentRun(runId,pendingRow,controller.signal);
   try{
     const path='/api/agent/runs/'+encodeURIComponent(runId);
     let result=await api(path,{signal:controller.signal});
@@ -450,6 +490,7 @@ async function resumeAgentRun(runId,options={}){
     if(identity!==agentIdentityEpoch||controller.signal.aborted)return;
     toast(error?.status===409?'任务状态已改变，请刷新后重试':'任务暂未继续，请检查连接或模型配置');
   }finally{
+    stopProgress();pendingRow?.remove();
     if(agentRequestController===controller){agentRequestController=null;agentActiveRunId=null;setAgentBusy(false);}
   }
 }
@@ -533,16 +574,21 @@ async function submitAgentPrompt(event){
   agentRequestController=controller;
   setAgentBusy(true);
   const pending=appendAgentPending();
+  // 128-bit correlation ID lets the client observe/stop the very first request.
+  // It does not grant any permission; the server always derives the scope.
+  const requestId=strategyMode?null:Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
+  if(requestId)agentActiveRunId='op_'+requestId;
+  const stopProgress=watchAgentRun(agentActiveRunId,pending,controller.signal);
   try{
     let result=await api(strategyMode?'/api/agent/plan':'/api/agent/run',{
       method:'POST',
       body:JSON.stringify(strategyMode
         ? planInput
-        : {goal,allow_draft_writes:draftPermission}),
+        : {goal,allow_draft_writes:draftPermission,request_id:requestId}),
       signal:controller.signal,
       timeoutMs:strategyMode?AGENT_PLAN_TIMEOUT_MS:AGENT_RUN_TIMEOUT_MS,
     });
-    if(pending)pending.remove();
+    stopProgress();if(pending)pending.remove();
     if(identity!==agentIdentityEpoch||controller.signal.aborted)return;
     if(strategyMode){
       renderAgentPlan(result);
@@ -563,18 +609,19 @@ async function submitAgentPrompt(event){
       renderAuthRequired(error);
       toast('生产工作区需要重新登录');
     }else if(error&&error.name==='AbortError'){
-      appendAgentMessage('agent','已停止这次规划的等待。服务端可能已执行部分操作，请到执行轨迹核对结果后再重试。');
+      appendAgentMessage('agent','已停止这次规划的等待。请以服务端任务状态为准；已发生的草案写入不会撤销。');
       toast('已停止智能体操作');
     }else if(error&&error.name==='TimeoutError'){
       appendAgentMessage('agent','这次规划超过响应预算，已停止等待。GrowthEvo 主工作区仍可继续使用，你可以稍后重试。');
       toast('智能体规划已超时');
       void probeRuntime();
     }else{
-      appendAgentMessage('agent','这次规划没有完成。GrowthEvo 会将智能体故障与主工作区隔离；确认 API 状态后可直接重试。');
+      appendAgentMessage('agent','这次规划没有完成。GrowthEvo 会将智能体故障与主工作区隔离；请先在任务历史核对是否已写入或存在检查点，再决定是否重试。');
       toast('智能体请求未完成');
       void probeRuntime();
     }
   }finally{
+    stopProgress();
     if(agentRequestController===controller){agentRequestController=null;agentActiveRunId=null;setAgentBusy(false);}
     if(identity===agentIdentityEpoch&&typeof refreshAgentWorkspaceHistory==='function')void refreshAgentWorkspaceHistory();
   }
