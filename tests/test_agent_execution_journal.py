@@ -124,6 +124,8 @@ def test_crash_after_committed_draft_resumes_exact_operation_once(execution_stor
     assert len(store.product.campaigns()) == before + 1
     old = store.backend.get(store.scope, "runs", run_id)
     assert old["private"]["pending"]["tool"] == "campaign.draft"
+    assert journal.result(run_id)["has_draft_write"] is True
+    assert journal.summaries()[0]["has_draft_write"] is True
     with pytest.raises(ExecutionConflict):
         journal.claim(run_id, allow_drafts=True)
     store.expire(run_id)
@@ -204,6 +206,32 @@ def test_cached_effect_rejects_different_arguments(execution_store):
     assert journal.draft_once("op_effect_identity", lease, 0, args) == first
     with pytest.raises(ExecutionConflict, match="different arguments"):
         journal.draft_once("op_effect_identity", lease, 0, args | {"budget": 200})
+
+
+def test_committed_draft_remains_visible_after_lagging_checkpoint_and_cancel(execution_store):
+    store = execution_store
+    journal = RunJournal(store.backend, store.scope)
+    run_id = "op_commit_before_checkpoint"
+    state = {"goal": "prepare draft"}
+    trace = {"run_id": run_id, "status": "running", "steps": [], "has_draft_write": False}
+    _, lease = journal.start(run_id, state, trace)
+    before = len(store.product.campaigns())
+    journal.draft_once(run_id, lease, 0, {
+        "name": "cancel after commit", "goal": "验证写入回执", "audience": "eligible users",
+        "budget": 100, "candidate_action_ids": ["NO_TREATMENT", "free_shipping"],
+    })
+    # The durable write exists before a model/tool step has been recorded.
+    assert journal.result(run_id)["has_draft_write"] is True
+    assert len(store.product.campaigns()) == before + 1
+    journal.checkpoint(run_id, lease, state, trace, "tool_prepared")
+    assert journal.result(run_id)["has_draft_write"] is True
+    result = journal.cancel(run_id)
+    assert result["status"] == "cancelled"
+    assert result["has_draft_write"] is True
+    assert journal.summaries()[0]["has_draft_write"] is True
+    assert len(store.product.campaigns()) == before + 1
+    with pytest.raises(ExecutionConflict):
+        journal.checkpoint(run_id, lease, state, trace, "stale_worker")
 
 
 def test_analysis_failure_does_not_mask_saved_execution_result(execution_store, monkeypatch):
