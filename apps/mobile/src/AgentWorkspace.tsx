@@ -24,7 +24,7 @@ function Step({step,index}:{step:AgentStep;index:number}){
 export default function AgentWorkspace({onNavigate,onChanged}:Props){
   const [mode,setMode]=useState<"execute"|"plan">("execute");
   const [goal,setGoal]=useState("");const [budget,setBudget]=useState("");const [metric,setMetric]=useState("incremental_profit");const [guardrails,setGuardrails]=useState("");
-  const [consent,setConsent]=useState(false);const [directory,setDirectory]=useState<AgentDirectory|null>(null);
+  const [authorizedGoal,setAuthorizedGoal]=useState<string|null>(null);const consent=authorizedGoal!==null&&authorizedGoal===goal.trim();const [directory,setDirectory]=useState<AgentDirectory|null>(null);
   const [panel,setPanel]=useState<"task"|"history"|"tools">("task");const [filter,setFilter]=useState<"all"|"recoverable">("all");
   const [registered,setRegistered]=useState<{name:string;effect:string}[]>([]);
   const [run,setRun]=useState<AgentRun|null>(null);const [plan,setPlan]=useState<AgentPlan|null>(null);const [events,setEvents]=useState<AgentEvent[]>([]);
@@ -43,6 +43,7 @@ export default function AgentWorkspace({onNavigate,onChanged}:Props){
   },[]);
   const inspect=async(id:string)=>{
     if(op.current||stopRequest.current)return;
+    setAuthorizedGoal(null);setAudit(false);
     read.current?.abort();const c=new AbortController();read.current=c;selected.current=id;setPanel("task");setDetailBusy(true);setError(null);setPlan(null);setRun(null);setEvents([]);setProgress(null);
     try{
       const [detail,log]=await Promise.all([getAgentRun(id,c.signal),getAgentEvents(id,c.signal)]);
@@ -72,7 +73,7 @@ export default function AgentWorkspace({onNavigate,onChanged}:Props){
     const cap=budget.trim()===""?null:Number(budget);
     const rules=guardrails.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
     if(!existing&&mode==="plan"&&((cap!==null&&(!Number.isFinite(cap)||cap<0))||rules.length>64||rules.some(v=>v.length>128))){setError("请核对预算与风险约束");return;}
-    read.current?.abort();const c=new AbortController();op.current=c;activeId.current=existing||null;setBusy(true);setConsent(false);setError(null);setProgress(null);setEvents([]);setPanel("task");setPlan(null);
+    read.current?.abort();const c=new AbortController();op.current=c;activeId.current=existing||null;setBusy(true);setAuthorizedGoal(null);setError(null);setProgress(null);setEvents([]);setPanel("task");setPlan(null);
     if(!existing){setRun(null);selected.current=null;}
     let stopPoll=()=>{};
     try{
@@ -132,9 +133,9 @@ export default function AgentWorkspace({onNavigate,onChanged}:Props){
       {panel==="tools"?<><Text style={s.heading}>当前服务端工具</Text><Text style={s.small}>能力清单来自 API；网页操作必须由网页实际回执，App 不代签。</Text>{registered.length===0?<Text style={s.small}>暂无可读取的工具注册表</Text>:registered.map(item=><View key={item.name} style={s.card}><Text style={s.text}>{tools[item.name]||item.name}</Text><Text style={s.small}>{({read:"只读",navigation:"网页导航",draft:"须明确授权",approval:"人工处理",ui_intent:"网页回执"} as Record<string,string>)[item.effect]||item.effect}</Text></View>)}</>:null}
       {panel==="task"?<>
         <View style={s.card}><View style={s.row}><Text style={s.heading}>设定任务目标</Text><Text style={s.small}>{directory?.mode==="demo"?"演示":mode==="execute"?"受控执行":"策略建议"}</Text></View>
-          <View style={s.segment}>{(["execute","plan"] as const).map(value=><Pressable key={value} accessibilityRole="button" accessibilityState={{selected:mode===value,disabled:blocked}} disabled={blocked} onPress={()=>{setMode(value);setConsent(false);}} style={[s.segmentItem,mode===value&&s.segmentActive]}><Text style={[s.small,mode===value&&{color:C.accent}]}>{value==="execute"?"执行模式":"策略模式"}</Text></Pressable>)}</View>
-          <TextInput accessibilityLabel="任务指令" editable={!blocked} multiline maxLength={4000} value={goal} onChangeText={setGoal} style={[s.input,{minHeight:85,textAlignVertical:"top"}]} placeholder="描述目标、范围与期望结果…" placeholderTextColor={C.muted}/>
-          {mode==="plan"?<><Text style={s.small}>主要指标</Text><View style={s.rowWrap}>{[["incremental_profit","增量利润"],["incremental_conversion","增量转化"],["incremental_revenue","增量收入"],["retention","留存"]].map(([id,label])=><Pressable key={id} disabled={blocked} accessibilityRole="button" accessibilityState={{selected:metric===id}} onPress={()=>setMetric(id)} style={[s.chip,metric===id&&s.segmentActive]}><Text style={[s.small,metric===id&&{color:C.accent}]}>{label}</Text></Pressable>)}</View><TextInput editable={!blocked} accessibilityLabel="预算上限" keyboardType="decimal-pad" value={budget} onChangeText={setBudget} style={s.input} placeholder="预算上限（可选）" placeholderTextColor={C.muted}/><TextInput editable={!blocked} accessibilityLabel="风险约束" multiline value={guardrails} onChangeText={setGuardrails} style={s.input} placeholder="风险约束，每行一项" placeholderTextColor={C.muted}/></>:<Pressable disabled={blocked||directory?.mode==="demo"} accessibilityRole="checkbox" accessibilityState={{checked:consent,disabled:blocked||directory?.mode==="demo"}} onPress={()=>setConsent(v=>!v)} style={s.check}><View style={[s.checkbox,consent&&{backgroundColor:C.accent}]}><Text style={{color:C.bg,fontWeight:"800"}}>{consent?"✓":""}</Text></View><Text style={[s.small,{flex:1}]}>仅本次任务授权创建活动草案，不含发布或审批</Text></Pressable>}
+          <View style={s.segment}>{(["execute","plan"] as const).map(value=><Pressable key={value} accessibilityRole="button" accessibilityState={{selected:mode===value,disabled:blocked}} disabled={blocked} onPress={()=>{setMode(value);setAuthorizedGoal(null);}} style={[s.segmentItem,mode===value&&s.segmentActive]}><Text style={[s.small,mode===value&&{color:C.accent}]}>{value==="execute"?"执行模式":"策略模式"}</Text></Pressable>)}</View>
+          <TextInput accessibilityLabel="任务指令" editable={!blocked} multiline maxLength={4000} value={goal} onChangeText={value=>{setAuthorizedGoal(null);setGoal(value);}} style={[s.input,{minHeight:85,textAlignVertical:"top"}]} placeholder="描述目标、范围与期望结果…" placeholderTextColor={C.muted}/>
+          {mode==="plan"?<><Text style={s.small}>主要指标</Text><View style={s.rowWrap}>{[["incremental_profit","增量利润"],["incremental_conversion","增量转化"],["incremental_revenue","增量收入"],["retention","留存"]].map(([id,label])=><Pressable key={id} disabled={blocked} accessibilityRole="button" accessibilityState={{selected:metric===id}} onPress={()=>setMetric(id)} style={[s.chip,metric===id&&s.segmentActive]}><Text style={[s.small,metric===id&&{color:C.accent}]}>{label}</Text></Pressable>)}</View><TextInput editable={!blocked} accessibilityLabel="预算上限" keyboardType="decimal-pad" value={budget} onChangeText={setBudget} style={s.input} placeholder="预算上限（可选）" placeholderTextColor={C.muted}/><TextInput editable={!blocked} accessibilityLabel="风险约束" multiline value={guardrails} onChangeText={setGuardrails} style={s.input} placeholder="风险约束，每行一项" placeholderTextColor={C.muted}/></>:<Pressable disabled={blocked||directory?.mode==="demo"||goal.trim().length<3} accessibilityRole="checkbox" accessibilityState={{checked:consent,disabled:blocked||directory?.mode==="demo"||goal.trim().length<3}} onPress={()=>setAuthorizedGoal(consent?null:goal.trim())} style={s.check}><View style={[s.checkbox,consent&&{backgroundColor:C.accent}]}><Text style={{color:C.bg,fontWeight:"800"}}>{consent?"✓":""}</Text></View><Text style={[s.small,{flex:1}]}>仅本次任务授权创建活动草案，不含发布或审批</Text></Pressable>}
           <Button primary label={busy?"执行中…":mode==="plan"?"生成策略":"开始任务"} disabled={blocked||!goal.trim()} onPress={()=>void execute(undefined,mode==="execute"&&consent)}/>
           {busy?<Button label={stopping?"停止确认中…":"停止任务"} disabled={stopping} onPress={()=>confirmStop()}/>:null}
         </View>
