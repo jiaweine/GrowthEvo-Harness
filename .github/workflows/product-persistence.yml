@@ -120,6 +120,33 @@ jobs:
             cat /tmp/growth-browser-api.log
             exit 1
           fi
+      - name: Real Agent OS browser and PostgreSQL task recovery
+        env:
+          GROWTHEVO_MODE: api
+          GROWTHEVO_BROWSER_FIXTURE: '1'
+          GROWTHEVO_DATABASE_URL: postgresql://growthevo:growthevo-ci@127.0.0.1:55432/growthevo_ci
+        run: |
+          set -euo pipefail
+          python scripts/serve_agent_browser_fixture.py > /tmp/agent-fixture.log 2>&1 &
+          api_pid=$!
+          browser_pid=''
+          cleanup() {
+            kill "$api_pid" 2>/dev/null || true
+            if [ -n "$browser_pid" ]; then kill "$browser_pid" 2>/dev/null || true; fi
+          }
+          trap cleanup EXIT
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8767/api/ready >/dev/null; then break; fi
+            sleep .5
+          done
+          curl -fsS http://127.0.0.1:8767/api/ready
+          chrome="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          "$chrome" --headless=new --no-sandbox --disable-dev-shm-usage --remote-debugging-address=127.0.0.1 --remote-debugging-port=9223 --user-data-dir="$(mktemp -d)" --window-size=1536,1024 'http://127.0.0.1:8767/#agent' >/tmp/agent-workspace-chrome.log 2>&1 &
+          browser_pid=$!
+          if ! timeout 150 node --experimental-websocket scripts/browser_agent_workspace_e2e.mjs; then
+            cat /tmp/agent-fixture.log /tmp/agent-workspace-chrome.log
+            exit 1
+          fi
       - name: Build production container
         run: docker build -t growthevo-api:persistence-ci .
       - name: Stress durable API, verify restart recovery, replicas, and production gate
