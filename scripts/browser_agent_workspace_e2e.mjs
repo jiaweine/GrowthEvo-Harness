@@ -33,7 +33,7 @@ async function wait(expression,label){
   throw Error("Timed out: "+label+"; "+String(await evaluate("document.querySelector('#view')?.innerText.slice(0,1100)")));
 }
 async function api(path){
-  if(path!=="/api/campaigns"&&!/^\/api\/agent\/runs\/op_[a-f0-9]{16}(?:\/events)?$/.test(path))throw Error("Unexpected fixture API path");
+  if(path!=="/api/campaigns"&&!/^\/api\/agent\/runs\/op_(?:[a-f0-9]{16}|[a-f0-9]{32})(?:\/events)?$/.test(path))throw Error("Unexpected fixture API path");
   const url=new URL("http://127.0.0.1:8767");
   url.pathname=path;
   const response=await fetch(url,{redirect:"error"});
@@ -50,6 +50,8 @@ try{
   await wait("!!document.querySelector('#aw-run-list') && !document.querySelector('#aw-run-list').textContent.includes('读取服务端任务')","history directory");
   assert.equal((await api("/api/campaigns")).filter(c=>c.name===draftGoal).length,0);
   await evaluate("document.querySelector('#agent-draft-consent').checked=false; document.querySelector('#agent-input').value="+JSON.stringify(draftGoal)+"; document.querySelector('#agent-form').requestSubmit();true");
+  await wait("!!document.querySelector('[data-agent-progress]') && !!agentActiveRunId","live committed checkpoint before first response");
+  assert.equal(await evaluate("agentActiveRunId.length"),35);
   await wait("!!document.querySelector('[data-agent-run-status=needs_consent]') && !agentRequestController","real authorization checkpoint");
   const runId=await evaluate("document.querySelector('[data-agent-run-status=needs_consent]').dataset.agentRunId");
   const path="/api/agent/runs/"+runId;
