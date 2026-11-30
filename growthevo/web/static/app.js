@@ -463,7 +463,8 @@ async function stopActiveAgentRequest(){
   }
 }
 function resetAgentIdentity(){
-  agentIdentityEpoch++;
+  agentIdentityEpoch++;agentModeIndex=0;
+  if($('#agent-mode'))$('#agent-mode').textContent='执行模式⌄';
   agentRequestController?.abort('identity_changed');
   agentRequestController=null;agentActiveRunId=null;agentCancelPending=false;
   if(typeof clearAgentWorkspaceSession==='function')clearAgentWorkspaceSession();
@@ -494,7 +495,7 @@ async function submitAgentPrompt(event){
   const input=$('#agent-input');
   const goal=input.value.trim();
   if(!goal)return;
-  if(goal.length>2000){toast('任务指令不能超过 2000 字符');return;}
+  if(goal.length<3||goal.length>4000){toast('请输入 3–4000 字符的明确任务指令');return;}
   const draftPermission=agentModeIndex===0&&Boolean($('#agent-draft-consent')?.checked);
   if($('#agent-draft-consent'))$('#agent-draft-consent').checked=false;
   if(typeof recordAgentWorkspacePrompt==='function')recordAgentWorkspacePrompt(goal);
