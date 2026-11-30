@@ -69,6 +69,20 @@ def test_authenticated_execution_never_uses_caller_selected_scopes(authenticated
         assert len(models[0].contexts) == 2
         assert client.get("/api/harness/runs", headers=alice).json()[0]["run_id"] == run_id
         assert client.get("/api/harness/runs", headers=bob).json() == []
+        directory = client.get("/api/agent/runs?limit=1", headers=alice).json()
+        assert directory["limit"] == 1
+        assert directory["items"][0]["run_id"] == run_id
+        assert directory["items"][0]["status"] == "awaiting_ui_confirmation"
+        assert directory["items"][0]["resumable"] is True
+        assert directory["items"][0]["tool_calls"] == 2
+        assert directory["items"][0]["started_at"] <= directory["items"][0]["updated_at"]
+        assert set(directory["items"][0]) == {"run_id", "status", "tool_calls", "durability",
+                                              "resumable", "has_draft_write", "started_at", "updated_at"}
+        assert result["ui_confirmation_token"] not in json.dumps(directory)
+        assert client.get("/api/agent/runs", headers=bob).json()["items"] == []
+        assert client.get("/api/agent/runs").status_code == 401
+        assert client.get("/api/agent/runs?limit=101", headers=alice).status_code == 422
+        assert client.get("/api/agent/runs?limit=0", headers=alice).status_code == 422
         path = f"/api/agent/runs/{run_id}"
         for suffix in ("", "/events"):
             assert client.get(path + suffix, headers=bob).status_code == 404
@@ -84,6 +98,7 @@ def test_authenticated_execution_never_uses_caller_selected_scopes(authenticated
         assert client.post(path + "/cancel", headers=alice).json()["status"] == "cancelled"
         assert "ui_confirmation_token" not in client.get(path, headers=alice).json()
         assert client.post(path + "/resume", headers=alice, json={}).json()["status"] == "cancelled"
+        assert client.get("/api/agent/runs?limit=1", headers=alice).json()["items"][0]["status"] == "cancelled"
         assert len(models[0].contexts) == 2
 
 
@@ -101,6 +116,10 @@ def test_postgres_api_restores_checkpoint_and_browser_token_after_app_restart(au
     with TestClient(create_app()) as after:
         detail = after.get(f"/api/agent/runs/{run_id}", headers=alice).json()
         assert detail["ui_confirmation_token"] == result["ui_confirmation_token"]
+        history = after.get("/api/agent/runs?limit=100", headers=alice).json()
+        assert history["durability"] == "postgresql"
+        assert any(row["run_id"] == run_id and row["resumable"] for row in history["items"])
+        assert all(row["run_id"] != run_id for row in after.get("/api/agent/runs", headers=bob).json()["items"])
         confirmation = after.post(f"/api/agent/runs/{run_id}/ui-confirmation", headers=alice, json={
             "token": detail["ui_confirmation_token"], "receipts": [{"step_index": 1, "status": "confirmed"}]
         })
