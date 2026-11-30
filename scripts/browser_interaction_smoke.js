@@ -144,6 +144,14 @@
     check(!document.querySelector('#growth-record-event'),
       'static growth workspace unexpectedly enabled database mutations');
 
+    await go('customers');
+    for(let i=0;i<40&&!document.querySelector('.people-chart-day');i++)await sleep(100);
+    check(document.querySelectorAll('[data-people-id]').length===12,'explicit demo customer directory did not display');
+    check(document.querySelectorAll('.people-chart-day').length===14,'demo chart did not display 14 daily buckets');
+    check(document.querySelector('#people-detail').textContent.includes('USD'),'demo recorded amount missing');
+    check(!document.querySelector('#people-create')&&!document.querySelector('#people-edit'),'demo customer preview enabled mutations');
+    check(document.querySelector('#people-message').textContent.includes('模拟记录'),'demo provenance missing');
+
     click('[data-route="settings"]');
     await sleep(60);
     click('[data-demo-action="deployment-check"]');

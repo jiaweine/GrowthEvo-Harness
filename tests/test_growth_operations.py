@@ -1204,6 +1204,9 @@ def test_prospective_shadow_comparison_freezes_rules_and_common_future_data(monk
     assert plan["status"] == "collecting" and plan["report"] is None
     assert service.create("comparison_test", "baseline_version", "candidate_version") == plan
     assert service.list()["total"] == 1
+    assert service.list(status="collecting", origin="observed")["total"] == 1
+    assert service.list(status="finalized")["total"] == 0
+    assert service.list(origin="synthetic", allow_synthetic=True)["total"] == 0
     with pytest.raises(GrowthConflict, match="not matured"):
         service.finalize("comparison_test")
     with pytest.raises(GrowthConflict, match="reused"):
@@ -1234,6 +1237,8 @@ def test_prospective_shadow_comparison_freezes_rules_and_common_future_data(monk
     now += timedelta(days=37)
     result = service.finalize("comparison_test")
     assert result["status"] == "finalized"
+    assert service.list(status="finalized", origin="observed")["items"] == [result]
+    assert service.list(status="collecting")["total"] == 0
     report = result["report"]
     assert report["status"] == "diagnostic_only", report
     assert report["eligible_units"] == 40
@@ -1322,3 +1327,22 @@ def test_growth_evolution_positive_diagnostic_still_requires_independent_validat
     assert _findings(plan, report)[0]["code"] == "uncertain_diagnostic"
     report["estimate"]["approximate_95_interval_pp"] = [-20, -3]
     assert _findings(plan, report)[0]["code"] == "unfavorable_diagnostic"
+
+
+def test_activity_series_utc_calendar_buckets_exclude_future_and_other_origin():
+    from growthevo.web.growth_ops import _feature_snapshot
+    now = datetime(2026, 1, 15, 12, tzinfo=timezone.utc)
+    customer = {"customer_id": "test_profile", "synthetic": False}
+    events = [
+        {"name": "purchase", "occurred_at": "2026-01-15T00:05:00+00:00", "synthetic": False},
+        {"name": "visit", "occurred_at": "2026-01-14T23:59:00+00:00", "synthetic": False},
+        {"name": "purchase", "occurred_at": "2026-01-15T12:01:00+00:00", "synthetic": False},
+        {"name": "purchase", "occurred_at": "2026-01-15T00:05:00+00:00", "synthetic": True},
+        {"name": "visit", "occurred_at": "2026-01-01T23:59:00+00:00", "synthetic": False},
+    ]
+    daily = _feature_snapshot(customer, events, now)["activity_series"]
+    assert len(daily) == 14
+    assert daily[0]["date"] == "2026-01-02"
+    assert daily[-2] == {"date": "2026-01-14", "events": 1, "purchases": 0}
+    assert daily[-1] == {"date": "2026-01-15", "events": 1, "purchases": 1}
+    assert sum(row["events"] for row in daily) == 2

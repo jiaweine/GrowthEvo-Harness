@@ -11,6 +11,7 @@ from growthevo.agent_os.journal import principal_scope
 
 from .growth_channels import ChannelConfigurationError, ChannelWebhook
 from .growth_ops import GrowthOperations
+from .growth_demo import customer_demo_operations, customer_demo_snapshot
 from .growth_personalization import ContextualPersonalizer
 from .growth_uplift import ShadowUpliftEvaluator
 from .growth_policy_registry import ShadowPolicyRegistry
@@ -27,10 +28,17 @@ from .growth_store import GrowthStore
 
 
 def growth_router(store: GrowthStore | None, *, production: bool,
-                  seed_demo: bool) -> APIRouter:
+                  seed_demo: bool, demo_preview: bool = False) -> APIRouter:
     router = APIRouter(prefix="/api/growth", tags=["growth-operations"])
 
+    preview = customer_demo_operations() if demo_preview and not production else None
+
+    def read_customer_context(request: Request) -> GrowthOperations:
+        return preview if preview is not None else context(request)
+
     def context(request: Request) -> GrowthOperations:
+        if preview is not None:
+            raise HTTPException(status_code=503, detail="Customer demo is read-only; configure API mode and PostgreSQL")
         if store is None:
             raise HTTPException(
                 status_code=503,
@@ -48,15 +56,22 @@ def growth_router(store: GrowthStore | None, *, production: bool,
     def overview(request: Request) -> dict[str, Any]:
         return context(request).overview()
 
+    @router.get("/demo-snapshot")
+    def demo_snapshot() -> dict[str, Any]:
+        if preview is None:
+            raise HTTPException(status_code=404, detail="Demo preview not enabled")
+        return customer_demo_snapshot(preview)
+
     @router.get("/customer-directory")
     def customer_directory(request: Request, q: str = Query(default="", max_length=160),
                            origin: Literal["all", "observed", "synthetic"] = "all",
                            consent: bool | None = None,
                            offset: int = Query(default=0, ge=0, le=1000000),
                            limit: int = Query(default=12, ge=1, le=100)) -> dict[str, Any]:
-        return context(request).customer_directory(
+        result = read_customer_context(request).customer_directory(
             query=q.strip(), origin=origin, consent=consent, offset=offset, limit=limit,
         )
+        return {**result, "read_only": preview is not None}
 
     @router.get("/customers")
     def customers(request: Request) -> list[dict[str, Any]]:
@@ -73,11 +88,11 @@ def growth_router(store: GrowthStore | None, *, production: bool,
 
     @router.get("/customers/{customer_id}")
     def profile(customer_id: str, request: Request) -> dict[str, Any]:
-        return context(request).profile(customer_id)
+        return read_customer_context(request).profile(customer_id)
 
     @router.get("/customers/{customer_id}/features")
     def customer_features(customer_id: str, request: Request) -> dict[str, Any]:
-        return context(request).feature_snapshot(customer_id)
+        return read_customer_context(request).feature_snapshot(customer_id)
 
     @router.post("/customers/{customer_id}/identities", status_code=201)
     def bind_identity(customer_id: str, value: IdentityInput,
@@ -107,7 +122,7 @@ def growth_router(store: GrowthStore | None, *, production: bool,
 
     @router.get("/segments")
     def segments(request: Request) -> list[dict[str, Any]]:
-        return context(request).list("segments")
+        return read_customer_context(request).list("segments")
 
     @router.post("/segments", status_code=201)
     def create_segment(value: SegmentInput, request: Request) -> dict[str, Any]:
@@ -221,8 +236,11 @@ def growth_router(store: GrowthStore | None, *, production: bool,
 
     @router.get("/personalization/shadow-comparisons")
     def shadow_comparisons(request: Request, offset: int = Query(default=0, ge=0, le=2000),
-                           limit: int = Query(default=20, ge=1, le=100)) -> dict[str, Any]:
-        return shadow_comparison(request).list(offset=offset, limit=limit, allow_synthetic=not production)
+                           limit: int = Query(default=20, ge=1, le=100),
+                           status: Literal["all", "collecting", "finalized"] = "all",
+                           origin: Literal["all", "observed", "synthetic"] = "all") -> dict[str, Any]:
+        return shadow_comparison(request).list(offset=offset, limit=limit, allow_synthetic=not production,
+                                               status=status, origin=origin)
 
     @router.post("/personalization/shadow-comparisons", status_code=201)
     def create_shadow_comparison(value: ShadowComparisonInput, request: Request) -> dict[str, Any]:

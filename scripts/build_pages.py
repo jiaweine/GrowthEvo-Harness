@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import shutil
+import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -157,7 +158,13 @@ def build(output: Path, source: Path) -> None:
     if auth["ENABLED"] and not api_base:
         raise ValueError("browser OIDC login requires GROWTHEVO_API_BASE")
     mode = "api" if api_base else "demo"
-    cfg = f"window.GROWTHEVO_CONFIG = {json.dumps({'MODE': mode, 'API_BASE': api_base, 'AUTH': auth}, ensure_ascii=False)};\n"
+    if mode == "demo":
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from growthevo.web.growth_demo import customer_demo_snapshot
+        (output / "assets" / "customer-demo.json").write_text(
+            json.dumps(customer_demo_snapshot(), ensure_ascii=False), encoding="utf-8",
+        )
+    cfg = f"window.GROWTHEVO_CONFIG = {json.dumps({'MODE': mode, 'API_BASE': api_base, 'AUTH': auth, 'CUSTOMER_DEMO_ASSET': mode == 'demo'}, ensure_ascii=False)};\n"
     (output / "assets" / "config.js").write_text(cfg, encoding="utf-8")
     (output / ".nojekyll").write_text("", encoding="utf-8")
 

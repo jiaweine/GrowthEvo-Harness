@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -7,13 +7,15 @@ import {
   StatusBar,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
-import { approve, Dashboard, getDashboard } from "./src/api";
+import { approve, Dashboard, getDashboard, getApiBase, setSessionAccessToken } from "./src/api";
+import Customer360 from "./src/Customer360";
 
-type Tab = "home" | "campaigns" | "approvals";
+type Tab = "home" | "customers" | "campaigns" | "approvals";
 
 const NIGHTFALL = {
   bg: "#090e18", panel: "#111a29", raised: "#162235", line: "#29364a",
@@ -37,14 +39,22 @@ function AppBody() {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [connectionOpen, setConnectionOpen] = useState(false);
+  const [tokenDraft, setTokenDraft] = useState("");
+  const [identityConfigured, setIdentityConfigured] = useState(false);
+  const [sessionEpoch, setSessionEpoch] = useState(0);
+  const requestEpoch = useRef(0);
+  const identityEpoch = useRef(0);
 
   const load = async () => {
+    const epoch = ++requestEpoch.current;
     try {
       const next = await getDashboard();
+      if(epoch!==requestEpoch.current)return;
       setData(next);
       setError(null);
     } catch (e) {
-      setError(errorMessage(e));
+      if(epoch===requestEpoch.current)setError(errorMessage(e));
     }
   };
 
@@ -66,40 +76,47 @@ function AppBody() {
     }
   };
 
+  const changeIdentity = (clear = false) => {
+    try {
+      setSessionAccessToken(clear ? null : tokenDraft);
+      const configured = !clear && Boolean(tokenDraft.trim());
+      setTokenDraft("");setIdentityConfigured(configured);identityEpoch.current++;requestEpoch.current++;
+      setSessionEpoch(n=>n+1);setData(null);setError(null);setBusyId(null);setConnectionOpen(false);void load();
+    } catch(e) {setError(errorMessage(e));setTokenDraft("");}
+  };
+
   const decide = async (id: string, decision: "approve_5" | "approve_25" | "reject") => {
+    const identity=identityEpoch.current;
     setBusyId(id);
     setError(null);
     try {
       await approve(id, decision);
-      await load();
+      if(identity===identityEpoch.current)await load();
     } catch (e) {
-      setError(errorMessage(e));
+      if(identity===identityEpoch.current)setError(errorMessage(e));
     } finally {
-      setBusyId(null);
+      if(identity===identityEpoch.current)setBusyId(null);
     }
   };
-
-  if (!data && !error) {
-    return <View style={styles.center}><ActivityIndicator size="large" color={NIGHTFALL.accent} /></View>;
-  }
 
   const online = Boolean(data) && !error;
 
   return (
-    <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
+    <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
       <StatusBar barStyle="light-content" />
       <View style={styles.header}>
         <View>
           <Text style={styles.brand}>GrowthEvo</Text>
           <Text style={styles.subtitle}>智能增长工作台</Text>
         </View>
-        <View style={[styles.live, !online && styles.liveError]}>
+        <Pressable accessibilityRole="button" onPress={()=>setConnectionOpen(v=>!v)} style={[styles.live, !online && styles.liveError]}>
           <View style={[styles.liveDot, !online && styles.liveDotError]}/>
-          <Text style={[styles.liveText, !online && styles.liveTextError]}>{online ? "已连接" : "未连接"}</Text>
-        </View>
+          <Text style={[styles.liveText, !online && styles.liveTextError]}>{online ? "已连接 · 设置" : "未连接 · 设置"}</Text>
+        </Pressable>
       </View>
 
-      <ScrollView
+      {connectionOpen ? <View style={[styles.card,{margin:12,gap:8}]}><Text style={styles.cardTitle}>工作区连接</Text><Text selectable style={styles.meta}>{getApiBase()}</Text><Text style={styles.meta}>{identityConfigured?"已设置本次会话令牌（仍须服务端验证）":"本地参考工作区或待授权"}</Text><Text style={styles.meta}>生产环境可输入身份提供方签发的短期访问令牌，与桌面使用同一身份。令牌只保留在当前应用内存中，不保存到设备。</Text><TextInput secureTextEntry autoCapitalize="none" autoCorrect={false} value={tokenDraft} onChangeText={setTokenDraft} placeholder="短期访问令牌" placeholderTextColor={NIGHTFALL.muted} style={{color:NIGHTFALL.text,borderColor:NIGHTFALL.line,borderWidth:1,borderRadius:8,padding:10}}/><View style={styles.actions}><Pressable style={styles.primaryButton} onPress={()=>changeIdentity()} disabled={!tokenDraft.trim()}><Text style={styles.primaryButtonText}>连接身份</Text></Pressable><Pressable style={styles.secondaryButton} onPress={()=>changeIdentity(true)}><Text style={styles.secondaryButtonText}>清除身份</Text></Pressable></View>{error?<Text style={styles.errorText}>{error}</Text>:null}</View>:null}
+      {tab === "customers" ? <Customer360 key={sessionEpoch} /> : <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
@@ -111,6 +128,8 @@ function AppBody() {
             </Pressable>
           </View>
         ) : null}
+
+        {!data && !error ? <View style={{paddingVertical:30}}><ActivityIndicator size="large" color={NIGHTFALL.accent} /></View> : null}
 
         {tab === "home" && data ? (
           <>
@@ -162,10 +181,11 @@ function AppBody() {
             ))}
           </>
         ) : null}
-      </ScrollView>
+      </ScrollView>}
 
       <View style={styles.tabs}>
         <TabButton active={tab === "home"} label="首页" icon="⌂" onPress={() => setTab("home")} />
+        <TabButton active={tab === "customers"} label="客户" icon="◎" onPress={() => setTab("customers")} />
         <TabButton active={tab === "campaigns"} label="活动" icon="▦" onPress={() => setTab("campaigns")} />
         <TabButton active={tab === "approvals"} label="审批" icon="✓" onPress={() => setTab("approvals")} count={pending.length} />
       </View>
@@ -216,7 +236,7 @@ function ApprovalCard({
 
 function TabButton({ active, label, icon, onPress, count }: { active: boolean; label: string; icon: string; onPress: () => void; count?: number }) {
   return (
-    <Pressable onPress={onPress} style={styles.tabButton}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected:active}} onPress={onPress} style={styles.tabButton}>
       <View><Text style={[styles.tabIcon, active && styles.tabActive]}>{icon}</Text>{count ? <View style={styles.count}><Text style={styles.countText}>{count}</Text></View> : null}</View>
       <Text style={[styles.tabText, active && styles.tabActive]}>{label}</Text>
     </Pressable>

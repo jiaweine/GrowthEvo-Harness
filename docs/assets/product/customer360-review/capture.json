@@ -1,0 +1,57 @@
+{
+  "source_commit": "432d245d53f2e87251824704435d1b70cccaf654",
+  "mode": "api and explicit demo",
+  "rendered_chinese_fonts": {
+    "customer360-desktop": [
+      {
+        "familyName": "Noto Sans CJK SC",
+        "postScriptName": "NotoSansCJKsc-Regular",
+        "isCustomFont": false,
+        "glyphCount": 13
+      }
+    ],
+    "customer360-mobile-directory": [
+      {
+        "familyName": "Noto Sans CJK SC",
+        "postScriptName": "NotoSansCJKsc-Regular",
+        "isCustomFont": false,
+        "glyphCount": 13
+      }
+    ],
+    "customer360-mobile-detail": [
+      {
+        "familyName": "Noto Sans CJK SC",
+        "postScriptName": "NotoSansCJKsc-Regular",
+        "isCustomFont": false,
+        "glyphCount": 13
+      }
+    ],
+    "customer360-mobile-demo": [
+      {
+        "familyName": "Noto Sans CJK SC",
+        "postScriptName": "NotoSansCJKsc-Regular",
+        "isCustomFont": false,
+        "glyphCount": 13
+      }
+    ],
+    "customer360-desktop-demo": [
+      {
+        "familyName": "Noto Sans CJK SC",
+        "postScriptName": "NotoSansCJKsc-Regular",
+        "isCustomFont": false,
+        "glyphCount": 13
+      }
+    ]
+  },
+  "viewports": {
+    "desktop": [
+      1680,
+      1050
+    ],
+    "mobile_web": [
+      390,
+      844
+    ]
+  },
+  "note": "actual Chromium capture; native app not rendered; synthetic example data"
+}

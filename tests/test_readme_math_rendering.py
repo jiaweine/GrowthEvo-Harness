@@ -28,3 +28,43 @@ def test_readme_uses_balanced_github_math_fences_when_present() -> None:
         assert index < len(lines), "README contains an unclosed fenced math block"
         assert body_lines > 0, "README contains an empty fenced math block"
         index += 1
+
+
+def test_readme_current_screenshots_have_real_capture_and_cjk_glyph_evidence() -> None:
+    import json
+    import re
+    import struct
+
+    root = _README.parent
+    text = _README.read_text(encoding="utf-8")
+    images = re.findall(r'<img\s+src="([^"]+)"', text)
+    for image in images:
+        assert (root / image).is_file(), f"README image does not exist: {image}"
+    # Each screenshot group has its own verified capture, rather than assigning
+    # newer screenshots to the older browser run's provenance.
+    galleries = {
+        "docs/assets/product/current/": {"mode": "api", "required": {"agent"}},
+        "docs/assets/product/customer360-review/": {
+            "mode": "api and explicit demo",
+            "required": {"customer360-desktop", "customer360-mobile-directory",
+                         "customer360-mobile-detail", "customer360-mobile-demo"},
+        },
+    }
+    for prefix, contract in galleries.items():
+        referenced = [image for image in images if image.startswith(prefix)]
+        assert {Path(image).stem for image in referenced} == contract["required"]
+        metadata = json.loads((root / prefix / "capture.json").read_text(encoding="utf-8"))
+        assert metadata["mode"] == contract["mode"]
+        assert re.fullmatch(r"[0-9a-f]{40}", metadata["source_commit"])
+        for image in referenced:
+            name = Path(image).stem
+            payload = (root / image).read_bytes()
+            assert payload[:8] == b"\x89PNG\r\n\x1a\n"
+            if "viewport" in metadata:
+                expected = metadata["viewport"]
+                assert name in metadata["pages"]
+            else:
+                expected = metadata["viewports"]["mobile_web" if "-mobile-" in name else "desktop"]
+            assert struct.unpack(">II", payload[16:24]) == tuple(expected)
+            fonts = metadata["rendered_chinese_fonts"][name]
+            assert any("Noto Sans CJK" in font["familyName"] and font["glyphCount"] >= 5 for font in fonts)
