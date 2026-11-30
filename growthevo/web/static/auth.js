@@ -30,13 +30,15 @@ function authSessionValid(session){
 }
 
 function authRestoreSession(){
+  const previous=authSession;
   try{
     const raw=sessionStorage.getItem(AUTH_SESSION_KEY);
     const parsed=raw?JSON.parse(raw):null;
-    if(authSessionValid(parsed)){authSession=parsed;return authSession;}
+    if(authSessionValid(parsed)){authSession=parsed;if(previous&&previous.access_token!==parsed.access_token&&typeof resetAgentIdentity==='function')resetAgentIdentity();return authSession;}
   }catch(_){}
   sessionStorage.removeItem(AUTH_SESSION_KEY);
   authSession=null;
+  if(previous&&typeof resetAgentIdentity==='function')resetAgentIdentity();
   return null;
 }
 
