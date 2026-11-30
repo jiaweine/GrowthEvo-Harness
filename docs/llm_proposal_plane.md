@@ -264,6 +264,10 @@ provider failure rate, latency and drift in semantic option distribution.
 Only after stable causal evidence should LLM proposal metadata become a feature for learned
 policy improvement. The LLM itself should not self-modify legal gates or verifier thresholds.
 
+## Research and evaluation boundary
+
+ReAct, DSPy and SWE-agent are design references for controlled interfaces and metric-driven improvement; AgentDojo (NeurIPS 2024 Datasets and Benchmarks Track) is an external security evaluation reference. Their bibliographic records are maintained in the [research map](FRONTIER_2026.md#peer-reviewed-foundations). The proposal plane does not reproduce these systems or their reported scores. A new prompt, model or tool route must be evaluated with held-out tasks, explicit prohibited-action checks and independent promotion authority; a critic response alone is not causal evidence.
+
 ## What not to do
 
 - Do not give the LLM a `send_push`, `issue_coupon` or `set_budget` tool in the same control loop.

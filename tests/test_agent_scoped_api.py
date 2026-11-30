@@ -69,8 +69,28 @@ def test_authenticated_execution_never_uses_caller_selected_scopes(authenticated
         assert len(models[0].contexts) == 2
         assert client.get("/api/harness/runs", headers=alice).json()[0]["run_id"] == run_id
         assert client.get("/api/harness/runs", headers=bob).json() == []
+        directory = client.get("/api/agent/runs?limit=1", headers=alice).json()
+        assert directory["limit"] == 1
+        assert directory["items"][0]["run_id"] == run_id
+        assert directory["items"][0]["status"] == "awaiting_ui_confirmation"
+        assert directory["items"][0]["resumable"] is True
+        assert directory["items"][0]["tool_calls"] == 2
+        assert directory["items"][0]["started_at"] <= directory["items"][0]["updated_at"]
+        assert set(directory["items"][0]) == {"run_id", "status", "tool_calls", "durability",
+                                              "resumable", "has_draft_write", "started_at", "updated_at"}
+        assert result["ui_confirmation_token"] not in json.dumps(directory)
+        progress = client.get(f"/api/agent/runs/{run_id}/progress", headers=alice).json()
+        assert progress["status"] == "awaiting_ui_confirmation"
+        assert progress["tool_calls"] == 2
+        assert progress["event_count"] > 0
+        assert result["ui_confirmation_token"] not in json.dumps(progress)
+        assert "private" not in progress and "ui_confirmation_token" not in progress
+        assert client.get("/api/agent/runs", headers=bob).json()["items"] == []
+        assert client.get("/api/agent/runs").status_code == 401
+        assert client.get("/api/agent/runs?limit=101", headers=alice).status_code == 422
+        assert client.get("/api/agent/runs?limit=0", headers=alice).status_code == 422
         path = f"/api/agent/runs/{run_id}"
-        for suffix in ("", "/events"):
+        for suffix in ("", "/events", "/progress"):
             assert client.get(path + suffix, headers=bob).status_code == 404
         for suffix in ("/resume", "/cancel"):
             assert client.post(path + suffix, headers=bob, json={}).status_code == 404
@@ -84,6 +104,7 @@ def test_authenticated_execution_never_uses_caller_selected_scopes(authenticated
         assert client.post(path + "/cancel", headers=alice).json()["status"] == "cancelled"
         assert "ui_confirmation_token" not in client.get(path, headers=alice).json()
         assert client.post(path + "/resume", headers=alice, json={}).json()["status"] == "cancelled"
+        assert client.get("/api/agent/runs?limit=1", headers=alice).json()["items"][0]["status"] == "cancelled"
         assert len(models[0].contexts) == 2
 
 
@@ -101,6 +122,10 @@ def test_postgres_api_restores_checkpoint_and_browser_token_after_app_restart(au
     with TestClient(create_app()) as after:
         detail = after.get(f"/api/agent/runs/{run_id}", headers=alice).json()
         assert detail["ui_confirmation_token"] == result["ui_confirmation_token"]
+        history = after.get("/api/agent/runs?limit=100", headers=alice).json()
+        assert history["durability"] == "postgresql"
+        assert any(row["run_id"] == run_id and row["resumable"] for row in history["items"])
+        assert all(row["run_id"] != run_id for row in after.get("/api/agent/runs", headers=bob).json()["items"])
         confirmation = after.post(f"/api/agent/runs/{run_id}/ui-confirmation", headers=alice, json={
             "token": detail["ui_confirmation_token"], "receipts": [{"step_index": 1, "status": "confirmed"}]
         })
@@ -291,3 +316,30 @@ def test_growth_evolution_api_keeps_growth_and_operator_candidates_separate(auth
         assert client.post(candidate_path + "/review", headers=alice, json=review).status_code == 409
         assert client.get("/api/evolution/candidates", headers=alice).json() == initial_operator
         assert client.get("/api/evolution/policy", headers=alice).json() == initial_policy
+
+
+def test_agent_request_correlation_cannot_overwrite_or_authorize_another_scope(authenticated_factory):
+    create_app, alice, bob, models = authenticated_factory
+    with TestClient(create_app()) as client:
+        assert client.post("/api/agent/request-id").status_code == 401
+        issued = client.post("/api/agent/request-id", headers=alice)
+        assert issued.status_code == 200
+        request_id = issued.json()["request_id"]
+        assert len(request_id) == 32
+        path = "/api/agent/runs/op_" + request_id
+        assert client.get(path + "/progress", headers=alice).status_code == 404
+        assert client.post("/api/agent/run", headers=alice,
+                           json={"goal": "检查任务", "request_id": "../invalid"}).status_code == 422
+        first = client.post("/api/agent/run", headers=alice,
+                            json={"goal": "检查活动", "request_id": request_id})
+        assert first.status_code == 200
+        assert first.json()["run_id"] == "op_" + request_id
+        assert client.get(path + "/progress", headers=bob).status_code == 404
+        repeated = client.post("/api/agent/run", headers=alice, json={
+            "goal": "不同的目标", "request_id": request_id, "allow_draft_writes": True
+        })
+        assert repeated.status_code == 409
+        assert len(models[0].contexts) == 2
+        assert client.get(path, headers=alice).json() == first.json()
+        assert client.post(path + "/cancel", headers=alice).json()["status"] == "cancelled"
+        assert client.get(path + "/progress", headers=alice).json()["status"] == "cancelled"

@@ -64,3 +64,141 @@ body.agent-workspace-route #agent-sidecar.open{display:none!important}
 @media(prefers-reduced-motion:reduce){.aw-shell *{scroll-behavior:auto!important;transition:none!important}}
 
 .aw-shell button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+
+/* Task-first canvas: the history and inspector are optional, never compete with
+   the message stream on compact screens. Keep all controls in Nightfall tokens. */
+body.agent-workspace-route .app-shell{grid-template-columns:224px minmax(0,1fr)}
+body.agent-workspace-route.sidebar-collapsed .app-shell{grid-template-columns:64px minmax(0,1fr)}
+.aw-shell{position:relative;isolation:isolate;grid-template-columns:minmax(0,1fr);height:calc(100dvh - 66px);min-height:0;overflow:hidden}
+.aw-shell[data-history-open="true"]{grid-template-columns:218px minmax(0,1fr)}
+.aw-shell[data-context-open="true"]{grid-template-columns:minmax(0,1fr) 290px}
+.aw-shell[data-history-open="true"][data-context-open="true"]{grid-template-columns:218px minmax(0,1fr) 290px}
+.aw-shell[data-history-open="false"] .aw-conversations,.aw-shell[data-context-open="false"] .aw-participants{display:none}
+.aw-shell[data-history-open="true"] .aw-conversations,.aw-shell[data-context-open="true"] .aw-participants{display:flex}
+.aw-conversations,.aw-participants{padding:18px 14px;min-height:0;overflow:auto;overscroll-behavior:contain;gap:10px}
+.aw-participants{flex-direction:column}
+.aw-panel-title{font-size:13px;letter-spacing:0;color:var(--ink);margin:0 0 5px;min-height:36px}
+.aw-section-head{display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:11px;font-weight:600;margin-top:12px}
+.aw-text-button{border:1px solid var(--line);background:transparent;border-radius:7px;color:var(--accent);min-width:29px;min-height:28px;cursor:pointer}
+.aw-thread{font-size:12px;padding:9px 8px;margin:3px 0;border-radius:7px;gap:7px}
+.aw-thread.active{box-shadow:inset 2px 0 var(--accent)}
+#aw-run-filter{width:100%;border:1px solid var(--line);background:var(--cyber-raised);color:var(--ink);font:inherit;font-size:12px;padding:8px;border-radius:7px}
+#aw-run-list{display:grid;gap:6px;min-width:0}
+#aw-run-list>p{margin:2px 0 5px}
+.aw-run-item{display:grid;gap:5px;padding:10px;text-align:left;width:100%;border:1px solid var(--line);border-radius:8px;background:var(--cyber-raised);color:var(--ink);min-width:0;cursor:pointer}
+.aw-run-item[aria-pressed="true"],.aw-run-item:hover{border-color:var(--accent)}
+.aw-run-top{display:flex;align-items:center;justify-content:space-between;gap:5px;font-size:12px}
+.aw-run-item small,.aw-run-id{font-size:10px;color:var(--muted);overflow-wrap:anywhere}
+.aw-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--amber);flex-shrink:0}
+.aw-dot.good{background:var(--green)}.aw-dot.bad{background:#ff7b95}
+.aw-empty{color:var(--muted);font-size:12px;line-height:1.65;padding:10px 0;margin:0;overflow-wrap:anywhere}
+.aw-conversation-footer{font-size:10px;line-height:1.6;padding-top:12px}
+.aw-chat{min-height:0;overflow:hidden}
+.aw-chat-head{padding:14px 20px;gap:12px;flex-shrink:0}
+.aw-identity strong{font-size:16px;letter-spacing:-.03em}
+.aw-identity small{font-size:11px}
+.aw-head-actions button{min-height:36px;font-size:12px;padding:7px 10px;white-space:nowrap}
+.aw-head-actions button[aria-expanded="true"]{border-color:var(--accent);color:var(--accent)}
+.aw-head-actions button:disabled{opacity:.45;cursor:not-allowed}
+.aw-mode-strip{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 20px;border-bottom:1px solid var(--line);color:var(--muted);font-size:11px;line-height:1.5;flex-shrink:0}
+.aw-mode-strip button{background:transparent;border:0;color:var(--accent);font-size:11px;cursor:pointer;white-space:nowrap}
+.aw-messages{padding:22px max(16px,calc((100% - 820px)/2)) 4px;min-height:0;overflow:hidden}
+.aw-messages #agent-body{padding:0 5px 14px 0;gap:16px;overflow:auto;scrollbar-gutter:stable}
+.aw-messages .chat-row{margin:0;grid-template-columns:30px minmax(0,1fr);gap:9px}
+.aw-messages .chat-row>div:last-child{min-width:0}
+.aw-messages .chat-row .chat-name{font-size:11px;margin-bottom:5px;color:var(--muted)}
+.aw-messages .bubble{font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75;padding:12px 14px;border-radius:10px}
+.aw-messages .chat-row:has(.chat-avatar.user) .bubble{background:#1a3444;border-color:#2d5364}
+.aw-messages .agent-onboarding{margin:auto 0;max-width:none;background:none;border:0;box-shadow:none;padding:12px 8px}
+.aw-messages .agent-onboarding h3{font-size:clamp(24px,3vw,37px);letter-spacing:-.045em;margin:15px 0 10px}
+.aw-messages .agent-onboarding p{font-size:13px;max-width:55ch;margin-bottom:22px}
+.aw-messages .agent-onboarding-label{font-size:11px}
+.aw-messages .agent-task-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px}
+.aw-messages .agent-task-list button{font-size:12px;min-height:47px;text-align:left;white-space:normal;line-height:1.5}
+.aw-composer-mount{padding:0 max(16px,calc((100% - 820px)/2));flex-shrink:0}
+.aw-composer-mount #agent-form{padding:12px;border-radius:13px;margin:0}
+.aw-composer-mount #agent-input{min-height:58px;font:inherit;font-size:14px;line-height:1.55;resize:vertical;max-height:160px;outline:0}
+.aw-composer-mount .composer-tools{margin-top:8px;padding-top:8px}
+.aw-composer-mount .composer-tools button{min-width:36px;height:36px;border-radius:8px}
+.aw-composer-mount .composer-tools .send{background:var(--accent);color:var(--bg)}
+.aw-composer-mount #agent-form.is-busy .send{background:#432b37;color:#ff7b95}
+.agent-draft-consent[hidden]{display:none!important}
+.aw-chat-disclaimer{padding:7px 12px 12px;margin:0;font-size:10px;flex-shrink:0}
+.aw-messages .agent-plan-card{background:var(--panel);border-color:var(--line);border-radius:10px}
+.aw-messages .agent-plan-head{background:var(--cyber-raised);padding:12px 14px}
+.aw-messages .agent-plan-head strong{font-size:14px}
+.aw-messages .agent-plan-head small{white-space:normal;overflow-wrap:anywhere}
+.aw-messages [data-run-message]{font-size:13px;line-height:1.7;padding:12px 14px;margin:0;overflow-wrap:anywhere;white-space:pre-wrap}
+.agent-run-steps{margin:0 14px 10px;border-top:1px solid var(--line);padding-top:9px}
+.agent-run-steps summary,.aw-audit summary,.aw-group summary{cursor:pointer;color:var(--ink);font-size:12px;font-weight:600}
+.agent-run-steps ol,.aw-step-list{list-style:none;margin:7px 0;padding:0}
+.agent-run-steps li,.aw-step-list li{display:flex;align-items:start;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:8px 0;font-size:12px;overflow-wrap:anywhere}
+.agent-run-steps li small,.aw-step-list li small{color:var(--muted);font-size:11px;text-align:right}
+.agent-run-foot{display:block;color:var(--muted);padding:6px 14px 12px;font-size:10px}
+.aw-messages .agent-plan-actions button{min-height:34px;padding:0 10px}
+.aw-inspector-head{display:grid;gap:7px;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--cyber-raised)}
+.aw-inspector-head strong{font-size:17px}
+.aw-kicker,.aw-inspector-head small{font-size:10px;color:var(--muted);overflow-wrap:anywhere}
+.aw-result-message{font-size:12px;line-height:1.65;overflow-wrap:anywhere}
+.aw-run-stats{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.aw-run-stats>div{padding:9px;background:var(--cyber-raised);border-radius:8px;display:grid;gap:5px}
+.aw-run-stats small{font-size:10px;color:var(--muted)}
+.aw-run-stats strong{font-size:14px}
+#aw-run-detail h3{font-size:12px;margin:14px 0 4px}
+.aw-audit{margin:12px 0}
+.aw-audit>div{display:grid;gap:4px;padding:8px 0;border-bottom:1px solid var(--line);font-size:11px;overflow-wrap:anywhere}
+.aw-audit small{color:var(--muted)}
+.aw-participants .aw-group{border-top:1px solid var(--line);border-bottom:0;padding:11px 0 0;margin:0}
+.aw-group[open] summary{margin-bottom:12px}
+.aw-quick{min-height:36px;font-size:12px}
+.aw-shell :is(button,input,textarea,select,summary):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:1120px){body.agent-workspace-route .app-shell{grid-template-columns:80px minmax(0,1fr)}}
+@media(max-width:1100px){
+  .aw-shell[data-history-open],.aw-shell[data-context-open],.aw-shell[data-history-open][data-context-open]{grid-template-columns:minmax(0,1fr)}
+  .aw-conversations,.aw-participants{position:absolute;z-index:5;top:62px;bottom:0;width:min(320px,100%);box-shadow:0 12px 48px #0009;border:1px solid var(--line);background:var(--panel)}
+  .aw-conversations{left:0}.aw-participants{right:0}
+  .aw-shell[data-history-open="true"] .aw-conversations,.aw-shell[data-context-open="true"] .aw-participants{display:flex}
+}
+@media(max-width:760px){
+  body.agent-workspace-route .app-shell,body.agent-workspace-route.sidebar-collapsed .app-shell{display:block;grid-template-columns:minmax(0,1fr)}
+  .aw-shell{height:calc(100dvh - 126px);min-height:0}
+  .aw-chat-head{padding:10px 12px;gap:6px}
+  .aw-identity{gap:7px}.aw-agent-icon{width:30px;height:30px;font-size:15px}
+  .aw-identity strong{font-size:14px}.aw-identity small{font-size:10px}
+  .aw-head-actions{gap:4px}.aw-head-actions button{font-size:11px;min-height:38px;padding:6px 8px}
+  .aw-mode-strip{padding:7px 12px;font-size:10px}
+  .aw-conversations,.aw-participants{top:58px;width:min(100%,320px)}
+  .aw-messages{padding:12px 10px 0}
+  .aw-composer-mount{padding:0 10px}
+  .aw-composer-mount #agent-input{font-size:16px;min-height:50px;max-height:100px}
+  .aw-messages .agent-onboarding h3{font-size:25px}
+  .aw-messages .agent-onboarding p{font-size:12px;margin-bottom:14px}
+  .aw-chat-disclaimer{padding:5px 8px 8px;font-size:9px}
+}
+
+.agent-request-options[hidden]{display:none!important}
+.agent-request-options{border-top:1px solid var(--line);margin-top:8px;padding:8px 0 0;color:var(--muted);font-size:11px}
+.agent-request-options summary{cursor:pointer;font-size:12px;color:var(--accent)}
+.agent-request-options label{display:grid;gap:5px;margin-top:8px;font-size:11px}
+.agent-option-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.agent-request-options :is(select,input,textarea){box-sizing:border-box;width:100%;min-width:0;border:1px solid var(--line);background:var(--cyber-raised);color:var(--ink);font:inherit;border-radius:7px;padding:8px}
+.agent-request-options p{font-size:10px;margin:7px 0}
+.agent-step-context{display:block;margin-top:4px;line-height:1.5;word-break:break-word;color:var(--muted);text-align:left!important}
+@media(max-width:760px){.agent-request-options[open]{max-height:150px;overflow:auto}.agent-request-options :is(select,input,textarea){font-size:16px}}
+
+/* Keep the primary task content visible on small screens; no light fallback
+   buttons in the Nightfall results. */
+.aw-messages .agent-plan-actions button,.aw-messages .agent-plan-actions button:last-child{background:var(--cyber-raised);border:1px solid #355a66;color:var(--accent)}
+.aw-messages .agent-plan-actions button:hover{border-color:var(--accent)}
+.aw-messages .agent-plan-card[data-agent-run-status="needs_consent"] .agent-plan-head strong,.aw-messages .agent-plan-card[data-agent-run-status="needs_approval"] .agent-plan-head strong{color:var(--amber)}
+.aw-messages .agent-plan-card[data-agent-run-status="cancelled"] .agent-plan-head strong,.aw-messages .agent-plan-card[data-agent-run-status="blocked"] .agent-plan-head strong{color:#ff7b95}
+@media(max-width:760px){
+ .aw-composer-mount #agent-input{min-height:44px;height:58px;resize:none}
+ .aw-composer-mount #agent-form{padding:10px}
+ .aw-composer-mount .composer-tools{margin-top:5px;padding-top:5px}
+ .aw-conversations,.aw-participants{width:100%;max-width:100%;box-shadow:none}
+}
+
+.agent-progress-detail{font-size:11px;line-height:1.6;color:var(--muted);padding:6px 2px 0;overflow-wrap:anywhere}
+.aw-messages .agent-pending-row .agent-pending{color:var(--accent);font-size:13px}

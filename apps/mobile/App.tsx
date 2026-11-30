@@ -14,8 +14,9 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { approve, Dashboard, getDashboard, getApiBase, setSessionAccessToken } from "./src/api";
 import Customer360 from "./src/Customer360";
+import AgentWorkspace from "./src/AgentWorkspace";
 
-type Tab = "home" | "customers" | "campaigns" | "approvals";
+type Tab = "home" | "customers" | "campaigns" | "approvals" | "agent";
 
 const NIGHTFALL = {
   bg: "#090e18", panel: "#111a29", raised: "#162235", line: "#29364a",
@@ -116,7 +117,7 @@ function AppBody() {
       </View>
 
       {connectionOpen ? <View style={[styles.card,{margin:12,gap:8}]}><Text style={styles.cardTitle}>工作区连接</Text><Text selectable style={styles.meta}>{getApiBase()}</Text><Text style={styles.meta}>{identityConfigured?"已设置本次会话令牌（仍须服务端验证）":"本地参考工作区或待授权"}</Text><Text style={styles.meta}>生产环境可输入身份提供方签发的短期访问令牌，与桌面使用同一身份。令牌只保留在当前应用内存中，不保存到设备。</Text><TextInput secureTextEntry autoCapitalize="none" autoCorrect={false} value={tokenDraft} onChangeText={setTokenDraft} placeholder="短期访问令牌" placeholderTextColor={NIGHTFALL.muted} style={{color:NIGHTFALL.text,borderColor:NIGHTFALL.line,borderWidth:1,borderRadius:8,padding:10}}/><View style={styles.actions}><Pressable style={styles.primaryButton} onPress={()=>changeIdentity()} disabled={!tokenDraft.trim()}><Text style={styles.primaryButtonText}>连接身份</Text></Pressable><Pressable style={styles.secondaryButton} onPress={()=>changeIdentity(true)}><Text style={styles.secondaryButtonText}>清除身份</Text></Pressable></View>{error?<Text style={styles.errorText}>{error}</Text>:null}</View>:null}
-      {tab === "customers" ? <Customer360 key={sessionEpoch} /> : <ScrollView
+      {tab === "agent" ? <AgentWorkspace key={sessionEpoch} onNavigate={setTab} onChanged={()=>void load()}/> : tab === "customers" ? <Customer360 key={sessionEpoch} /> : <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
@@ -184,6 +185,7 @@ function AppBody() {
       </ScrollView>}
 
       <View style={styles.tabs}>
+        <TabButton active={tab === "agent"} label="智能体" icon="✦" onPress={() => setTab("agent")} />
         <TabButton active={tab === "home"} label="首页" icon="⌂" onPress={() => setTab("home")} />
         <TabButton active={tab === "customers"} label="客户" icon="◎" onPress={() => setTab("customers")} />
         <TabButton active={tab === "campaigns"} label="活动" icon="▦" onPress={() => setTab("campaigns")} />

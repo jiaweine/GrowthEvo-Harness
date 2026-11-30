@@ -20,7 +20,6 @@ def test_shell_controls_have_real_handlers() -> None:
         "profile-open",
         "agent-close",
         "agent-mode",
-        "agent-attach",
         "agent-voice",
         "product-intro",
         "intro-close",
@@ -32,7 +31,9 @@ def test_shell_controls_have_real_handlers() -> None:
     assert "renderCommandResults(event.target.value)" in app
     assert "document.body.classList.add('agent-collapsed')" in app
     assert "document.body.classList.toggle('sidebar-collapsed')" in app
-    assert "$('#agent-file-input').click()" in app
+    for removed_id in ("agent-attach", "agent-file-input"):
+        assert removed_id not in index
+        assert removed_id not in app
     assert "window.SpeechRecognition||window.webkitSpeechRecognition" in app
 
 

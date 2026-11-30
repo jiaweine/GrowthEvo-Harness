@@ -169,12 +169,12 @@ function renderAgent(){
   if(!body)return;
   const mode=useDemo?'演示工作区':'真实工作区 · 工具操作';
   body.innerHTML='<div class="agent-onboarding"><div class="agent-onboarding-eyebrow"><span class="os-signal"></span> 智能体操作系统</div>'
-    +'<h3>你设定目标。<br><span>我负责推进任务。</span></h3>'
-    +'<p>读取工作区、调用受控工具、检验实际结果。高风险操作保持人工审批。</p>'
-    +'<div class="agent-onboarding-label">建议任务 / '+esc(mode)+'</div>'
+    +'<h3>从一个明确的目标开始。</h3>'
+    +'<p>读取数据、设计策略，或推进一项受控任务。每次操作都有明确的权限与证据边界。</p>'
+    +'<div class="agent-onboarding-label">选择一个起点 / '+esc(mode)+'</div>'
     +'<div class="agent-task-list"><button type="button" data-agent-prompt="读取当前增长机会，并导航到实验中心">分析增长机会 <span>↗</span></button>'
     +'<button type="button" data-agent-prompt="检查待审批事项，带我进入审批界面">检查审批边界 <span>↗</span></button>'
-    +'<button type="button" data-agent-prompt="检查智能体的最近运行轨迹和自进化候选">检查演进状态 <span>↗</span></button></div></div>';
+    +'<button type="button" data-agent-prompt="读取当前工作区，检查最近执行轨迹与改进候选">检查演进状态 <span>↗</span></button></div></div>';
   document.querySelectorAll('#agent-body [data-agent-prompt]').forEach(button=>button.onclick=()=>{
     const input=$('#agent-input');
     if(input){input.value=button.dataset.agentPrompt;input.focus();}

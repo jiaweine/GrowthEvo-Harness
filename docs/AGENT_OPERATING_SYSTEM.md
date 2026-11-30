@@ -4,7 +4,7 @@
 
 ## 可以执行的操作
 
-网页侧栏的**执行模式**调用 `POST /api/agent/run`；**策略模式**调用 `/api/agent/plan`，只生成计划。
+智能体工作台的**执行模式**调用 `POST /api/agent/run`；**策略模式**调用 `/api/agent/plan`，只生成计划。
 
 | 能力 | 工具 | 服务端约束 |
 | --- | --- | --- |
@@ -16,6 +16,37 @@
 
 模型返回严格结构化的单步提案。服务端校验工具名、参数、重复调用与步数预算；模型没有原始 JavaScript、任意 DOM、Shell、外站浏览器、活动发布或外部发送权限。Demo 模式不调用外部模型；未配置模型时返回 `model_unavailable`，不会编造执行结果。
 
+## 工作台与任务记录
+
+桌面以任务画布为主，历史与任务详情可按需展开；移动 Web 提供同样入口。浏览器会话保留实际消息节点、未提交草稿和策略输入，避免切换后丢失交互，但不是服务端长期聊天历史；每次指令独立执行。服务端任务目录提供最近运行、状态、时间、工具数与可恢复性。打开详情只是读取，不自动执行历史工具。暂停任务须明确选择继续或停止；若需草案授权则再次确认。草案授权仅针对当前请求/连续浏览器回执链，不跨任务或会话继承。提交前授权绑定具体任务文本；修改指令、切换会话或模式会撤销授权，程序化替换指令也不会沿用旧授权。策略模式提供可选预算上限、主要指标和风险约束，并直接传入规划 API。附件内容尚未接入模型，不显示伪上传入口。
+
+真实浏览器回归使用隔离的确定性模型、实际 PostgreSQL 和 API；验证授权暂停、刷新后任务目录、人工授权、真实草案写入、站内导航回执、继续与取消。模型质量、真实供应商连通及任意外部网站执行不在此测试范围。
+
+## 实时检查点与原生 App
+
+Web 与原生客户端使用 128 位请求关联编号（十六进制 32 字符），请求开始前即可确定运行编号 `op_<request_id>`，按约 1.2 秒轮询 `GET /api/agent/runs/{run_id}/progress`。只展示已提交的工具步骤、事件计数与状态，不显示私有模型上下文、令牌或推测性百分比。请求编号不是授权凭证；相同身份下重复提交同一编号返回冲突，不覆盖原任务或重试写入。不同身份仍由服务端隔离。首次写入检查点前可能暂时返回 404；停止未获服务端确认时不应视为取消成功。
+
+原生 App 提供独立 Agent 工作台，连接同一任务目录、执行、规划、恢复与取消接口；需要网页回执时必须由 Web 完成，不能将原生导航或手工点击当作浏览器确认。任务日志跨端共享，普通聊天记忆仍独立。原生任务完成或查看历史时收起输入区，集中展示结果。Web 打开的非终态任务详情与原生选中任务约每 3 秒只读同步服务端状态，跨设备取消或恢复不需要重新执行；页面切换后旧读取不得覆盖新任务。没有新后台队列、SSE 或推送依赖。
+
+## 受控策略规划
+
+策略规划调用 `/api/agent/plan`，不拥有 `/api/agent/run` 的执行权限。未启用模型池时返回确定性参考计划；Demo 不初始化外部模型。
+
+### 规划契约
+
+启用模型池后，异步执行两个顺序的结构化模型调用：
+
+1. **提案（Proposal）**：从工作区机会地图中选择一个既有机会，仅生成策略标题、可证伪假设、实验方向和置信度。
+2. **审查（Critic）**：仅允许接受或否决该提案，不能代替提案、增加执行动作、修改预算、灰度比例或放宽约束。
+
+事实、估计、人群、因果提升、增量价值、预算、风险约束、审批状态及下一关卡由系统确定性生成。返回活动为草案；灰度为 `5% Canary` / `awaiting_shadow`，审批为 `not_submitted`，下一关为 `Shadow preflight`，不代表已经执行或发布。
+
+### 失败、并发与审计
+
+模型输出畸形、机会编号未知、低置信度、审查否决、供应商故障或语义熔断时返回确定性基线；无效工作区数据在调用前拒绝。客户端取消立即传播，不隐式重试，也不计入语义失败。语义熔断器为进程级、半开时单探测；模型池负责路由级健康状态、并发、背压和有界故障转移。
+
+每个计划的提案与审查顺序调用 `agenerate(...)`，不竞速多个供应商或并行调用同一计划的两个阶段。请求审计使用 `ContextVar` 隔离，响应只包含脱敏的 `planner_audit`（接受原因、机会、模型身份、审查置信度和延迟），不包含提示词、凭据或原始异常。模型健康不决定全局生产就绪，因为规划可以回退；实际执行模式仍要求可用模型。
+
 ## 持久化检查点与恢复
 
 `RunJournal` 和 `RecoverableOperator` 复用原有 `GrowthOperator` 的响应校验与 `GrowthTools`，不建立另一套工具目录。`PostgresAgentBackend` 复用产品的 PostgreSQL 连接池。
@@ -23,7 +54,7 @@
 - 配置 `GROWTHEVO_DATABASE_URL` 后，新增的 `agent_execution` 迁移创建 `growthevo_agent_state`，保存运行、操作去重记录和自进化状态。配置数据库却无法连接或迁移时，启动失败，不降级为内存。
 - 未配置数据库的开发环境使用 `MemoryAgentBackend`，明确显示“进程内记录”。它不能跨重启恢复。
 - 每次模型调用前保留既有上下文；每次工具执行前，先保存确切工具名、参数、步骤索引与参数指纹；完成后保存工具结果。恢复不让模型重新生成尚待落账的写操作。
-- 活动草案和该步骤的幂等结果在**同一个数据库事务**中写入。若提交后、结果检查点写入前退出，恢复取得同一草案，不会再创建一份。此保证只覆盖现有 PostgreSQL 草案工具，不能推广到尚未接入的外部服务。
+- 活动草案和该步骤的幂等结果在**同一个数据库事务**中写入。若提交后、结果检查点写入前退出，恢复取得同一草案，不会再创建一份。草案事务同时标记已发生写入，后续滞后的检查点或取消不能清除该标记；此时详细步骤可能尚未补齐。此保证只覆盖现有 PostgreSQL 草案工具，不能推广到尚未接入的外部服务。
 - 运行使用 120 秒租约、30 秒心跳和随机执行令牌。短事务在行锁取得后读取数据库时钟；过期工作者和被取消的工作者不能保存新结果或写入草案。同一任务最多恢复 16 次，审计事件最多 256 条。
 - 请求取消保存 `interrupted`；显式停止任务保存 `cancelled` 并撤销租约。取消不能撤销已经提交的草案。进程硬退出的运行在租约到期后可继续；当前通过执行轨迹按钮或 API 手动恢复，没有后台调度器自动领取任务。
 - 恢复使用保存的目标、策略快照和步数预算，并重新检查当前请求的草案授权。旧运行不会因策略晋升而中途换规则。
@@ -33,6 +64,9 @@
 
 | 接口 | 用途 |
 | --- | --- |
+| `POST /api/agent/request-id` | 发放随机请求关联编号，不创建任务 |
+| `GET /api/agent/runs/{run_id}/progress` | 原子读取已提交的步骤及最近审计事件，不含确认令牌 |
+| `GET /api/agent/runs?limit=30` | 当前身份最近任务的最小摘要（上限 100）；不含私有上下文或确认令牌 |
 | `GET /api/harness/runs` | 当前身份的公开运行摘要，不返回模型上下文或确认令牌 |
 | `GET /api/agent/runs/{run_id}` | 查看自己的任务；待确认时返回当前浏览器确认令牌 |
 | `GET /api/agent/runs/{run_id}/events` | 查看有序的启动、操作准备、保存、回执、恢复与停止事件 |
@@ -106,11 +140,22 @@ GROWTHEVO_AGENT_BENCHMARK_SHA256=<sha256-of-the-exact-file-bytes>
 | [OpenAI Agents SDK Sessions](https://openai.github.io/openai-agents-python/sessions/) 及[官方会话源码](https://github.com/openai/openai-agents-python/blob/main/docs/sessions/index.md) | 持续上下文与存储解耦；会话编号本身不是授权 | 未引入其 SDK，也未把运行编号当身份 |
 | [Microsoft Durable Agents](https://learn.microsoft.com/en-us/azure/durable-task/sdks/durable-agents-microsoft-agent-framework) | 持久化状态、检查点恢复、避免重复已完成操作 | 未实现 Azure Durable Task 的分布式调度器 |
 | [LangGraph Persistence](https://docs.langchain.com/oss/python/langgraph/persistence) | 把检查点与普通聊天记录区分，显式暂停和恢复 | 未引入第二套工作流框架 |
-| [Reflexion，NeurIPS 2023](https://github.com/noahshinn/reflexion) | 用执行反馈指导后续改进 | 没有在线更新模型权重 |
+| [Reflexion，NeurIPS 2023](https://proceedings.neurips.cc/paper_files/paper/2023/hash/1b44b878bb782e6954cd888628510e90-Abstract-Conference.html) | 用执行反馈指导后续改进 | 没有在线更新模型权重 |
 | [SWE-agent，NeurIPS 2024](https://proceedings.neurips.cc/paper_files/paper/2024/hash/5a7c947568c1b1328ccc5230172e1e7c-Abstract-Conference.html) | 为智能体设计受控工具接口，使用环境反馈 | 没有复现论文性能或开放任意电脑控制 |
 | [DSPy，ICLR 2024](https://proceedings.iclr.cc/paper_files/paper/2024/hash/f1cf02ce09757f57c3b93c0db83181e0-Abstract-Conference.html) | 明确指标、保留评估任务、对照验证后再采用变化 | 没有把自述改进作为测量结果 |
 
-这些资料指导工程设计，不是本项目性能的背书。现有签名证据和生产推广治理见 [推广清单](promotion_evidence_manifest.md)、[线上灰度推广](online_canary_promotion.md)；后续应接入这些权威校验，不应再建一个绕过它们的批准入口。
+这些资料指导工程设计，不是本项目性能的背书。正式学术文献、出版类型及对应代码统一维护在[研究文献与实现映射](FRONTIER_2026.md)，包括 ReAct、WebArena、SOAR 与因果决策基础；不将工程框架文档当作同行评审论文。现有签名证据和生产推广治理见 [推广清单](promotion_evidence_manifest.md)、[线上灰度推广](online_canary_promotion.md)；后续应接入这些权威校验，不应再建一个绕过它们的批准入口。
+
+## 研究与安全验收矩阵
+
+| 研究启发 | 本地能力 | 验收路径 | 尚未建立的证据 |
+| --- | --- | --- | --- |
+| ReAct / SWE-agent / WebArena | 类型化工具和真实浏览器回执 | `tests/test_agent_ui_receipts.py`、`scripts/browser_agent_workspace_e2e.mjs` | 外部基准得分 |
+| Reflexion / DSPy | 执行轨迹、候选策略与独立评测 | `tests/test_agent_replay_manifest.py`、`tests/test_durable_evolution.py` | 自动训练模型权重或复现论文结果 |
+| AgentDojo | 权限与工具白名单是本地边界 | `tests/test_agent_scoped_api.py`、`tests/test_agent_operating_system.py` | 完整外部提示注入对抗评估 |
+| SOAR / SHADOW | 观察反馈与显式信用边界的设计参考 | `tests/test_training_benchmark.py`（轨迹契约） | 论文训练算法复现和真实供应商效果 |
+
+正式出处统一见[研究文献](FRONTIER_2026.md#peer-reviewed-foundations)。权限测试通过不等于对提示注入完全免疫。新增攻击评估应使用隔离测试环境、明确的禁止动作和独立任务集，不让真实业务凭据参与。
 
 ## 验证
 

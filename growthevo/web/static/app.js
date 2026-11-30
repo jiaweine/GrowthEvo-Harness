@@ -89,6 +89,8 @@ let utilityMenuActions=[];
 let agentModeIndex=0;
 let agentRequestController=null;
 let agentActiveRunId=null;
+let agentIdentityEpoch=0;
+let agentCancelPending=false;
 
 function closeUtilityMenu(){
   const pop=$('#utility-popover');
@@ -158,6 +160,7 @@ function syncBackdrop(){
 function appendAgentMessage(role,text){
   const target=$('#agent-body');
   if(!target)return;
+  if(role==='user')target.querySelector('.agent-onboarding')?.remove();
   const label=role==='user'?'你':'智能体助手';
   const avatar=role==='user'?'我':'✦';
   target.insertAdjacentHTML('beforeend',`<div class="chat-row"><div class="chat-avatar ${role==='user'?'user':'agent'}">${avatar}</div><div><div class="chat-name">${label}</div><div class="bubble">${esc(text)}</div></div></div>`);
@@ -169,7 +172,7 @@ function appendAgentPending(){
   if(!target)return null;
   const row=document.createElement('div');
   row.className='chat-row agent-pending-row';
-  row.innerHTML='<div class="chat-avatar agent">✦</div><div><div class="chat-name">智能体助手</div><div class="bubble agent-pending"><span></span>正在读取工作区并执行受控工具…</div></div>';
+  row.innerHTML='<div class="chat-avatar agent">✦</div><div><div class="chat-name">智能体助手</div><div class="bubble agent-pending"><span></span>正在等待服务端确认任务…</div><div class="agent-progress-detail" aria-live="polite">尚无已记录步骤</div></div>';
   target.appendChild(row);
   target.scrollTop=target.scrollHeight;
   return row;
@@ -179,8 +182,10 @@ function setAgentBusy(busy){
   const form=$('#agent-form');
   const submit=$('#agent-form button[type="submit"]');
   if(form)form.classList.toggle('is-busy',busy);
+  for(const id of ['agent-mode','agent-voice','agent-draft-consent','agent-plan-metric','agent-plan-budget','agent-plan-guardrails']){const control=document.getElementById(id);if(control)control.disabled=busy;}
+  if(typeof updateAgentWorkspaceMode==='function')updateAgentWorkspaceMode();
   if(!submit)return;
-  submit.disabled=false;
+  submit.disabled=agentCancelPending;
   submit.dataset.busy=busy?'true':'false';
   submit.textContent=busy?'■':'➤';
   submit.setAttribute('aria-label',busy?'停止规划':'发送');
@@ -244,7 +249,8 @@ function renderAgentPlan(result){
   target.scrollTop=target.scrollHeight;
 }
 
-async function confirmFirstPartyUiControls(result){
+async function confirmFirstPartyUiControls(result,signal){
+  if(signal?.aborted)return;
   if(!useDemo&&result.run_id&&!result.ui_confirmation_token)return;
   const actions=(Array.isArray(result&&result.ui_actions)?result.ui_actions:[])
     .filter(action=>action.status!=='confirmed'&&action.status!=='failed');
@@ -257,6 +263,7 @@ async function confirmFirstPartyUiControls(result){
   const receipts=[];
   const messages=[];
   for(const action of actions){
+    if(signal?.aborted)return;
     const command=action.target;
     let success=false;
     try{
@@ -297,13 +304,15 @@ async function confirmFirstPartyUiControls(result){
     receipts.push({step_index:action.step_index,status:success?'confirmed':'failed'});
     messages.push((commands[command]||'打开站内页面')+'：'+(success?'浏览器已验证':'未确认界面效果'));
   }
+  if(signal?.aborted)return;
   appendAgentMessage('agent','界面操作回执：'+messages.join('；'));
   document.body.dataset.agentLastUiConfirmation=messages.join('|');
   if(useDemo||!result.run_id||!result.ui_confirmation_token)return;
   try{
     const recorded=await api('/api/agent/runs/'+encodeURIComponent(result.run_id)+'/ui-confirmation',{
-      method:'POST',body:JSON.stringify({token:result.ui_confirmation_token,receipts})
+      method:'POST',signal,body:JSON.stringify({token:result.ui_confirmation_token,receipts})
     });
+    if(signal?.aborted)return;
     const card=document.querySelector('[data-agent-run-id="'+CSS.escape(result.run_id)+'"]');
     if(card){
       card.dataset.agentRunStatus=recorded.status;
@@ -313,6 +322,7 @@ async function confirmFirstPartyUiControls(result){
     if(state.route==='harness')await harness();
     return recorded;
   }catch(_error){
+    if(signal?.aborted)return;
     appendAgentMessage('agent','界面回执未写入服务端，运行仍保留待确认状态。请检查连接后重试。');
   }
 }
@@ -339,6 +349,14 @@ function agentStepOutcomeLabel(step){
   if(step.ui_confirmation==='failed')return '浏览器报告失败';
   return AGENT_OUTCOME_LABELS[String(step.outcome||'')]||'已记录';
 }
+function agentStepContext(step){
+  const parts=[];
+  if(step.section)parts.push('读取 '+String(step.section));
+  if(step.draft?.id)parts.push('草案 '+String(step.draft.id)+' · '+String(step.draft.status||'已记录'));
+  if(step.navigation)parts.push('页面 '+String(step.navigation));
+  if(step.ui_command)parts.push('控件 '+String(step.ui_command));
+  return parts.join(' · ');
+}
 function agentOperationMessage(status,message){
   const messages={
     awaiting_ui_confirmation:'服务端已校验操作请求，正在等待浏览器执行并报告界面结果。',
@@ -353,7 +371,8 @@ function agentOperationMessage(status,message){
   };
   return messages[status]||message;
 }
-async function renderAgentOperation(result){
+async function renderAgentOperation(result,signal,confirm=true){
+  if(signal?.aborted)return;
   const target=$('#agent-body');
   if(!target)return;
   const status=String(result&&result.status||'unknown');
@@ -366,51 +385,146 @@ async function renderAgentOperation(result){
   const details=steps.map((step,index)=>{
     const label=AGENT_TOOL_LABELS[String(step.tool||'')]||'受控操作';
     const outcome=agentStepOutcomeLabel(step);
-    return '<div class="agent-plan-meta"><span>'+esc(String(index+1))+'. '+esc(label)+'</span><span>'+esc(outcome)+'</span></div>';
+    return '<li><div><span>'+esc(String(index+1))+'. '+esc(label)+'</span>'+(agentStepContext(step)?'<small class="agent-step-context">'+esc(agentStepContext(step))+'</small>':'')+'</div><small>'+esc(outcome)+'</small></li>';
   }).join('');
   target.insertAdjacentHTML('beforeend',
     '<div class="chat-row agent-plan-row"><div class="chat-avatar agent">✦</div><div>'
     +'<div class="chat-name">智能体助手 · 操作记录</div>'
     +'<article class="agent-plan-card" data-agent-run-id="'+esc(result.run_id||'')+'" data-agent-run-status="'+esc(status)+'"><div class="agent-plan-head"><strong>'+esc(AGENT_STATUS_LABELS[status]||'请查看操作详情')+'</strong></div>'
-    +'<p data-run-message>'+esc(agentOperationMessage(status,message))+'</p>'+details
-    +'<small>执行记录来自实际 API 调用；审批、发布和外部发送不会自动完成。</small>'
+    +'<p data-run-message>'+esc(agentOperationMessage(status,message))+'</p>'
+    +(steps.length?'<details class="agent-run-steps" open><summary>操作步骤 · '+steps.length+'</summary><ol>'+details+'</ol></details>':'')
+    +(result.run_id?'<div class="agent-plan-actions"><button type="button" data-agent-inspect="'+esc(result.run_id)+'">查看任务详情</button></div>':'')
+    +'<small class="agent-run-foot">服务端运行结果 · 不代表自动审批、发布或发送</small>'
     +'</article></div></div>');
+  target.querySelectorAll('[data-agent-inspect]').forEach(button=>button.onclick=async()=>{
+    const id=button.dataset.agentInspect;
+    if(state.route!=='agent')await go('agent');
+    if(typeof inspectAgentWorkspaceRun==='function')await inspectAgentWorkspaceRun(id);
+  });
   target.scrollTop=target.scrollHeight;
-  return await confirmFirstPartyUiControls(result);
+  return confirm?await confirmFirstPartyUiControls(result,signal):undefined;
 }
 
-async function continueAgentExecution(result,signal){
+async function continueAgentExecution(result,signal,allowDrafts=false){
   for(let round=0;round<8;round++){
     if(signal?.aborted)throw new DOMException('Cancelled','AbortError');
     agentActiveRunId=result.run_id||null;
-    const confirmation=await renderAgentOperation(result);
+    const confirmation=await renderAgentOperation(result,signal);
     if(confirmation?.status!=='ui_confirmed'||!confirmation.resumable)return confirmation||result;
     if(signal?.aborted)throw new DOMException('Cancelled','AbortError');
-    result=await api('/api/agent/runs/'+encodeURIComponent(agentActiveRunId)+'/resume',{
-      method:'POST',signal,timeoutMs:AGENT_RUN_TIMEOUT_MS,
-      body:JSON.stringify({allow_draft_writes:Boolean($('#agent-draft-consent')?.checked)})
-    });
+    const row=appendAgentPending();
+    const stopProgress=watchAgentRun(agentActiveRunId,row,signal);
+    try{
+      result=await api('/api/agent/runs/'+encodeURIComponent(agentActiveRunId)+'/resume',{
+        method:'POST',signal,timeoutMs:AGENT_RUN_TIMEOUT_MS,
+        body:JSON.stringify({allow_draft_writes:allowDrafts})
+      });
+    }finally{stopProgress();row?.remove();}
   }
-  await renderAgentOperation(result);
+  await renderAgentOperation(result,signal,false);
   return result;
 }
 
-async function resumeAgentRun(runId){
-  if(agentRequestController){toast('请先停止当前任务');return;}
-  const controller=new AbortController();
+// Poll only committed journal checkpoints. Never replay tools from a poll.
+function watchAgentRun(runId,pending,requestSignal){
+  if(!runId||!pending)return ()=>{};
+  const controller=new AbortController(),identity=agentIdentityEpoch;
+  let timer=null,lastCount=-1,readFailures=0;
+  const stop=()=>{controller.abort();clearTimeout(timer);requestSignal?.removeEventListener('abort',stop);};
+  const update=async()=>{
+    if(controller.signal.aborted||identity!==agentIdentityEpoch||!pending.isConnected)return;
+    try{
+      const snapshot=await api('/api/agent/runs/'+encodeURIComponent(runId)+'/progress',{signal:controller.signal});
+      if(controller.signal.aborted||identity!==agentIdentityEpoch||!pending.isConnected)return;
+      if(snapshot.run_id!==runId)throw Error('unexpected progress record');
+      readFailures=0;lastCount=snapshot.event_count;
+      const steps=Array.isArray(snapshot.steps)?snapshot.steps:[];
+      const last=steps.at(-1);
+      const status=AGENT_STATUS_LABELS[snapshot.status]||'等待服务端状态';
+      const event=snapshot.last_event?.type;
+      const phase=event==='tool_prepared'?' · 工具已准备，等待执行结果':event==='tool_completed'?' · 工具结果已记录':'';
+      pending.dataset.agentProgress=String(lastCount);
+      pending.querySelector('.agent-pending').textContent=status+' · '+String(snapshot.tool_calls||0)+' 个已记录步骤'+phase;
+      const detail=pending.querySelector('.agent-progress-detail');
+      if(detail)detail.textContent=last?(AGENT_TOOL_LABELS[last.tool]||'受控操作')+' · '+agentStepOutcomeLabel(last):'服务端已记录任务，等待首个工具结果';
+    }catch(error){
+      if(controller.signal.aborted||identity!==agentIdentityEpoch)return;
+      // 404 before the start transaction is normal. No successful action implied.
+      if(error?.status!==404&&++readFailures>=2){
+        const detail=pending.querySelector('.agent-progress-detail');
+        if(detail)detail.textContent='暂时无法读取实时进度；最终结果仍需服务端确认。';
+      }
+    }
+    if(!controller.signal.aborted)timer=setTimeout(update,1200);
+  };
+  if(requestSignal?.aborted){stop();return stop;}
+  requestSignal?.addEventListener('abort',stop,{once:true});
+  timer=setTimeout(update,250);
+  return stop;
+}
+
+async function resumeAgentRun(runId,options={}){
+  if(agentRequestController||agentCancelPending){toast('请先停止当前任务');return;}
+  const controller=new AbortController(),identity=agentIdentityEpoch;
+  const allowDrafts=options.allowDrafts===true;
+  clearAgentDraftConsent();
   agentRequestController=controller;agentActiveRunId=runId;setAgentBusy(true);
+  const pendingRow=appendAgentPending();
+  const stopProgress=watchAgentRun(runId,pendingRow,controller.signal);
   try{
-    const result=await api('/api/agent/runs/'+encodeURIComponent(runId)+'/resume',{
-      method:'POST',signal:controller.signal,timeoutMs:AGENT_RUN_TIMEOUT_MS,
-      body:JSON.stringify({allow_draft_writes:Boolean($('#agent-draft-consent')?.checked)})
-    });
-    await continueAgentExecution(result,controller.signal);
+    const path='/api/agent/runs/'+encodeURIComponent(runId);
+    let result=await api(path,{signal:controller.signal});
+    if(identity!==agentIdentityEpoch||controller.signal.aborted)return;
+    const pending=Boolean(result.ui_confirmation_token&&result.ui_actions?.some(action=>action.status==='pending'||!action.status));
+    if(pending&&!options.confirmPending){
+      if(state.route!=='agent')await go('agent');
+      await inspectAgentWorkspaceRun(runId);
+      toast('请确认待执行的站内界面操作');return;
+    }
+    if(pending)await continueAgentExecution(result,controller.signal,allowDrafts);
+    else if(result.resumable){
+      if(result.status==='needs_consent'&&!allowDrafts){toast('需在任务详情中明确授权本次草案写入');return;}
+      result=await api(path+'/resume',{method:'POST',signal:controller.signal,timeoutMs:AGENT_RUN_TIMEOUT_MS,body:JSON.stringify({allow_draft_writes:allowDrafts})});
+      await continueAgentExecution(result,controller.signal,allowDrafts);
+    }else await renderAgentOperation(result,controller.signal,false);
+    if(identity!==agentIdentityEpoch)return;
     if(state.route==='harness')await harness();
+    if(typeof refreshAgentWorkspaceHistory==='function')void refreshAgentWorkspaceHistory();
   }catch(error){
+    if(identity!==agentIdentityEpoch||controller.signal.aborted)return;
     toast(error?.status===409?'任务状态已改变，请刷新后重试':'任务暂未继续，请检查连接或模型配置');
   }finally{
-    agentRequestController=null;agentActiveRunId=null;setAgentBusy(false);
+    stopProgress();pendingRow?.remove();
+    if(agentRequestController===controller){agentRequestController=null;agentActiveRunId=null;setAgentBusy(false);}
   }
+}
+
+async function stopActiveAgentRequest(){
+  if(agentCancelPending||!agentRequestController)return;
+  const runId=agentActiveRunId,identity=agentIdentityEpoch;
+  agentCancelPending=true;
+  agentRequestController.abort('user_cancelled');
+  setAgentBusy(true);
+  try{
+    if(runId){
+      const result=await api('/api/agent/runs/'+encodeURIComponent(runId)+'/cancel',{method:'POST'});
+      if(identity===agentIdentityEpoch)await renderAgentOperation(result,undefined,false);
+    }
+  }catch(error){if(identity===agentIdentityEpoch)toast('服务端停止未确认，请刷新任务历史核对。');}
+  finally{
+    if(identity===agentIdentityEpoch){agentCancelPending=false;setAgentBusy(Boolean(agentRequestController));if(typeof refreshAgentWorkspaceHistory==='function')void refreshAgentWorkspaceHistory();}
+  }
+}
+function resetAgentIdentity(){
+  agentIdentityEpoch++;agentModeIndex=0;
+  if($('#agent-mode'))$('#agent-mode').textContent='执行模式⌄';
+  if($('#agent-plan-budget'))$('#agent-plan-budget').value='';
+  if($('#agent-plan-guardrails'))$('#agent-plan-guardrails').value='';
+  if($('#agent-plan-metric'))$('#agent-plan-metric').value='incremental_profit';
+  agentRequestController?.abort('identity_changed');
+  agentRequestController=null;agentActiveRunId=null;agentCancelPending=false;
+  if(typeof clearAgentWorkspaceSession==='function')clearAgentWorkspaceSession();
+  setAgentBusy(false);
 }
 
 function demoAgentResponse(goal){
@@ -430,16 +544,42 @@ function demoNavigationTarget(goal){
   return null;
 }
 
+// A consent checkbox authorizes the exact task text, not the next arbitrary prompt.
+let agentAuthorizedGoal=null;
+function clearAgentDraftConsent(){
+  agentAuthorizedGoal=null;
+  const consent=$('#agent-draft-consent');if(consent)consent.checked=false;
+}
+function bindAgentDraftConsent(){
+  const input=$('#agent-input'),consent=$('#agent-draft-consent');
+  if(!input||!consent)return;
+  input.addEventListener('input',clearAgentDraftConsent);
+  consent.addEventListener('change',()=>{
+    const goal=input.value.trim();
+    if(consent.checked&&agentModeIndex===0&&!useDemo&&!agentRequestController&&goal.length>=3&&goal.length<=4000){
+      agentAuthorizedGoal=goal;
+    }else clearAgentDraftConsent();
+  });
+}
 async function submitAgentPrompt(event){
   event.preventDefault();
-  if(agentRequestController){
-    agentRequestController.abort('user_cancelled');
-    if(agentActiveRunId)void api('/api/agent/runs/'+encodeURIComponent(agentActiveRunId)+'/cancel',{method:'POST'}).catch(()=>{});
-    return;
-  }
+  if(agentCancelPending)return;
+  if(agentRequestController){await stopActiveAgentRequest();return;}
   const input=$('#agent-input');
   const goal=input.value.trim();
   if(!goal)return;
+  if(goal.length<3||goal.length>4000){toast('请输入 3–4000 字符的明确任务指令');return;}
+  const draftPermission=agentModeIndex===0&&Boolean($('#agent-draft-consent')?.checked)&&agentAuthorizedGoal===goal;
+  clearAgentDraftConsent();
+  const strategyMode=agentModeIndex===1;
+  let planInput=null;
+  if(strategyMode){
+    const budget=$('#agent-plan-budget'),raw=budget?.value.trim()||'';
+    const budgetLimit=raw===''?null:Number(raw);
+    const guardrails=($('#agent-plan-guardrails')?.value||'').split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
+    if((budget?.validity.badInput)||(budgetLimit!==null&&(!Number.isFinite(budgetLimit)||budgetLimit<0))||guardrails.some(v=>v.length>128)||guardrails.length>64){toast('请检查预算和风险约束格式');return;}
+    planInput={goal,primary_metric:$('#agent-plan-metric')?.value||'incremental_profit',guardrails,budget_limit:budgetLimit};
+  }
   if(typeof recordAgentWorkspacePrompt==='function')recordAgentWorkspacePrompt(goal);
   appendAgentMessage('user',goal);
   input.value='';
@@ -451,53 +591,60 @@ async function submitAgentPrompt(event){
     return;
   }
 
-  const controller=new AbortController();
+  const controller=new AbortController(),identity=agentIdentityEpoch;
   agentRequestController=controller;
   setAgentBusy(true);
   const pending=appendAgentPending();
+  // 128-bit correlation ID lets the client observe/stop the very first request.
+  // It does not grant any permission; the server always derives the scope.
+  const requestId=strategyMode?null:Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
+  if(requestId)agentActiveRunId='op_'+requestId;
+  const stopProgress=watchAgentRun(agentActiveRunId,pending,controller.signal);
   try{
-    const strategyMode=agentModeIndex===1;
-    const draftPermission=agentModeIndex===0&&Boolean($('#agent-draft-consent')&&$('#agent-draft-consent').checked);
     let result=await api(strategyMode?'/api/agent/plan':'/api/agent/run',{
       method:'POST',
       body:JSON.stringify(strategyMode
-        ? {goal,primary_metric:'incremental_profit',guardrails:[]}
-        : {goal,allow_draft_writes:draftPermission}),
+        ? planInput
+        : {goal,allow_draft_writes:draftPermission,request_id:requestId}),
       signal:controller.signal,
       timeoutMs:strategyMode?AGENT_PLAN_TIMEOUT_MS:AGENT_RUN_TIMEOUT_MS,
     });
-    if(pending)pending.remove();
+    stopProgress();if(pending)pending.remove();
+    if(identity!==agentIdentityEpoch||controller.signal.aborted)return;
     if(strategyMode){
       renderAgentPlan(result);
       const audit=result&&result.planner_audit?result.planner_audit:null;
       toast(audit&&audit.accepted?'智能策略已通过审核':'安全计划已生成');
     }else{
-      result=await continueAgentExecution(result,controller.signal);
+      result=await continueAgentExecution(result,controller.signal,draftPermission);
+      if(identity!==agentIdentityEpoch||controller.signal.aborted)return;
       void renderAchievement();
+      if(typeof refreshAgentWorkspaceHistory==='function')void refreshAgentWorkspaceHistory();
       toast(result.status==='completed'?'智能体操作已返回结果':'智能体操作停止：'+(AGENT_STATUS_LABELS[result.status]||'请查看详情'));
     }
   }catch(error){
     if(pending)pending.remove();
+    if(identity!==agentIdentityEpoch)return;
     if(typeof isAuthRequiredError==='function'&&isAuthRequiredError(error)){
       appendAgentMessage('agent','生产登录已失效。重新登录后再继续规划；当前不会提交任何执行动作。');
       renderAuthRequired(error);
       toast('生产工作区需要重新登录');
     }else if(error&&error.name==='AbortError'){
-      appendAgentMessage('agent','已停止这次规划的等待。服务端可能已执行部分操作，请到执行轨迹核对结果后再重试。');
+      appendAgentMessage('agent','已停止这次规划的等待。请以服务端任务状态为准；已发生的草案写入不会撤销。');
       toast('已停止智能体操作');
     }else if(error&&error.name==='TimeoutError'){
       appendAgentMessage('agent','这次规划超过响应预算，已停止等待。GrowthEvo 主工作区仍可继续使用，你可以稍后重试。');
       toast('智能体规划已超时');
       void probeRuntime();
     }else{
-      appendAgentMessage('agent','这次规划没有完成。GrowthEvo 会将智能体故障与主工作区隔离；确认 API 状态后可直接重试。');
+      appendAgentMessage('agent','这次规划没有完成。GrowthEvo 会将智能体故障与主工作区隔离；请先在任务历史核对是否已写入或存在检查点，再决定是否重试。');
       toast('智能体请求未完成');
       void probeRuntime();
     }
   }finally{
-    if(agentRequestController===controller)agentRequestController=null;
-    agentActiveRunId=null;
-    setAgentBusy(false);
+    stopProgress();
+    if(agentRequestController===controller){agentRequestController=null;agentActiveRunId=null;setAgentBusy(false);}
+    if(identity===agentIdentityEpoch&&typeof refreshAgentWorkspaceHistory==='function')void refreshAgentWorkspaceHistory();
   }
 }
 
@@ -609,29 +756,24 @@ function bindShellInteractions(){
   };
 
   $('#agent-mode').onclick=()=>{
+    if(agentRequestController||agentCancelPending)return;
     agentModeIndex=(agentModeIndex+1)%AGENT_MODES.length;
     $('#agent-mode').textContent=`${AGENT_MODES[agentModeIndex]}⌄`;
+    clearAgentDraftConsent();
+    if(typeof updateAgentWorkspaceMode==='function')updateAgentWorkspaceMode();
     toast(`智能体助手 · ${AGENT_MODES[agentModeIndex]}`);
-  };
-
-  $('#agent-attach').onclick=()=>$('#agent-file-input').click();
-  $('#agent-file-input').onchange=event=>{
-    const file=event.target.files&&event.target.files[0];
-    if(!file)return;
-    appendAgentMessage('agent',`已选择附件：${file.name}。文件仅保留在当前浏览器选择中，本轮规划不会自动上传附件内容。`);
-    toast(`已选择 ${file.name}`);
-    event.target.value='';
   };
 
   $('#agent-voice').onclick=()=>{
     const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
     if(!SpeechRecognition){toast('当前浏览器不支持语音输入');return}
     const recognition=new SpeechRecognition();
+    const identity=agentIdentityEpoch,session=typeof activeWorkspaceSession==='function'?activeWorkspaceSession()?.id:null;
     recognition.lang='zh-CN';
     recognition.interimResults=false;
     recognition.onresult=event=>{
       const text=event.results?.[0]?.[0]?.transcript||'';
-      if(text)$('#agent-input').value=text;
+      if(text&&identity===agentIdentityEpoch&&(session===null||activeWorkspaceSession()?.id===session)&&!agentRequestController){clearAgentDraftConsent();$('#agent-input').value=text;}
     };
     recognition.onerror=()=>toast('语音输入未完成');
     recognition.start();
@@ -675,6 +817,7 @@ function init(){
     }
   });
   $('#agent-form').onsubmit=submitAgentPrompt;
+  bindAgentDraftConsent();
   renderAgent();
   renderAchievement();
   bindShellInteractions();

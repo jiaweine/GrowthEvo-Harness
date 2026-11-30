@@ -1,5 +1,43 @@
 # GrowthEvo Causal Decision Algorithm
 
+## Canonical stack
+
+| Layer | Canonical implementation | Design rationale |
+| --- | --- | --- |
+| **CATE** | Group-aware cross-fitted Doubly Robust learner | orthogonal held-out estimation, pluggable learners, explicit propensity semantics, OOF diagnostics, distributional support |
+| **CATE serving** | Support-aware uplift serving bridge | preserves raw treatment effects while exposing uncertainty and support to runtime policy layers |
+| **Safe PI** | Calibrated support-anchored final-feasible search | combines explicit bounds, support, TV trust regions, cost constraints, and direct ranking of deployable policies |
+| **OPE** | Cross-fitted β*-IPS flagship plus estimator panel | efficient additive-control-variate estimator backed by DR/IPS/SNIPS/SWITCH-DR/DR-OS robustness candidates |
+| **OPE uncertainty** | Estimator-specific IID or protocol-defined cluster-robust SE | aligns uncertainty with the experiment's repeated-unit structure |
+| **OPE combination** | Meta-OPE / BLUE-style candidate | enables correlated-estimator combination under the same validation-governed benchmark contract |
+| **Verification** | One-sided conformal calibration + counterfactual verifier | attaches explicit lower/upper margins to value, cost, and risk quantities |
+| **Long horizon** | Stochastic rollout + downside CVaR | ranks plans by lower-tail return and constraint-violation probability |
+| **Trajectory credit** | Dynamics-aware GAE | resets recursive credit only at declared dynamics discontinuities |
+| **Sequential offline RL** | Backend-neutral KuaiRand export contract | supports specialized BC/IQL/CQL/Decision-Transformer trainers without coupling them to runtime evidence semantics |
+
+## Selection principles
+
+GrowthEvo's component choices follow six repository-wide principles:
+
+1. **Orthogonality and held-out estimation** for causal nuisance and effect learning.
+2. **Support-aware optimization** so policy updates remain grounded in logged evidence.
+3. **Explicit uncertainty contracts** so diagnostics, calibrated bounds, and inferential quantities remain distinguishable.
+4. **Final-feasible ranking** so optimization compares policies after deployment constraints are applied.
+5. **Validation-governed empirical selection** for benchmark-specific estimator/model choices.
+6. **Locked evidence promotion** so headline results remain tied to predeclared protocol and independent final holdout.
+
+## Scientific assumptions and validation
+
+| Component | Required interpretation | Do not infer |
+| --- | --- | --- |
+| CATE | Randomized assignment or defensible identification assumptions, positivity and held-out nuisance estimation | A causal effect from observational association alone |
+| Contextual OPE | Logged behavior probabilities, support of target actions, compatible outcome and evaluation units | Sequential MDP validity or a universal best estimator |
+| Safe PI | Explicit support, constraints and pessimistic values under the stated contract | A production safety theorem inherited from a cited paper |
+| Conformal calibration | Appropriate calibration/evaluation separation and exchangeability assumptions for the claimed coverage | Conditional or time-uniform coverage without a matching method |
+| Long-horizon planning | Scenario dynamics and risk parameters are explicit assumptions | Simulator returns as measured business profit |
+
+The [research bibliography](FRONTIER_2026.md#peer-reviewed-foundations) distinguishes implemented estimator families from design references and proposed extensions. Causal forests (JASA, 2018; Annals of Statistics, 2019) and sequential double RL (JMLR, 2020) are extension candidates, not bundled replacements for cross-fitted DR and contextual OPE.
+
 ## Objective
 
 GrowthEvo optimizes **incremental long-horizon value** under user, evidence, and business constraints.
@@ -107,6 +145,24 @@ channel_support
 
 The serving layer preserves raw causal effects and exposes support information separately. The policy layer can therefore use both expected incremental value and the strength of the local data support.
 
+### Distributional support
+
+Serving-time support uses a regularized Mahalanobis distance:
+
+```math
+d_M(x)
+=
+\sqrt{(x-\bar x)^\top(\Sigma+\lambda I)^{-1}(x-\bar x)}.
+```
+
+With training support radius `r_q`, an extrapolation factor can be written as:
+
+```math
+\xi(x)=\max\left(0,\frac{d_M(x)}{r_q}-1\right),
+```
+
+and combined with overlap coverage to form a support score. This gives policy layers a continuous signal for training-manifold proximity rather than relying on feature-wise min/max checks.
+
 ---
 
 ## 5. Calibrated support-anchored policy improvement
@@ -195,7 +251,7 @@ Then:
 \left[w_i r_i-\widehat\beta^*_{-f(i)}(w_i-1)\right].
 ```
 
-The full estimator panel contains DM, IPS, SNIPS, DR, SWITCH-DR, DR-OS, cross-fitted β*-IPS, and Meta-OPE candidates.
+The full estimator panel contains DM, IPS, SNIPS, DR, SWITCH-DR, DR-OS, cross-fitted β*-IPS, and Meta-OPE / BLUE-style candidates. Same-sample β*-IPS remains a reproduction diagnostic; benchmark selection is separate from library defaults. The accepted full OBD run selected IPS on validation, not β*-IPS.
 
 ### Evidence diagnostics
 
@@ -237,7 +293,7 @@ The finite-sample quantile is:
 q_{1-\alpha}=r_{(\lceil(n+1)(1-\alpha)\rceil)}.
 ```
 
-The resulting margins can be attached to value/ROI lower bounds and spend/fatigue/churn upper bounds. `CounterfactualVerifier` combines these quantities with statistical uncertainty and business constraints.
+The resulting margins can be attached to value/ROI lower bounds and spend/fatigue/churn upper bounds. `CounterfactualVerifier` combines these quantities with statistical uncertainty and business constraints. Multiple constraints may use family-wise correction where required by the verification protocol.
 
 Verifier states are:
 
@@ -272,7 +328,7 @@ The signal can incorporate evidence gain, action confidence, tool outcomes, dupl
 A_t=\delta_t+\gamma\lambda A_{t+1}.
 ```
 
-`credit_boundary` resets propagation at declared dynamics discontinuities such as rollback, reset, user/segment switch, or delayed-outcome attribution boundaries.
+`credit_boundary` resets propagation at declared dynamics discontinuities such as rollback, reset, user/segment switch, or delayed-outcome attribution boundaries. Ordinary export windows remain truncation metadata and do not change the underlying learning target.
 
 ---
 
@@ -346,6 +402,22 @@ The repository includes a reproducible synthetic contextual-bandit oracle with:
 - safety and trajectory-credit invariants.
 
 GrowthAgentBench gives CI an inspectable ground-truth environment, while Criteo and Open Bandit supply the public locked real-world evidence layer.
+
+## Sequential offline-RL interface
+
+KuaiRand adapters expose backend-neutral sequential training data. This keeps dataset and trajectory semantics stable while allowing research-specific trainers to vary.
+
+Candidate backends include:
+
+- Behavior Cloning;
+- IQL;
+- CQL;
+- Decision Transformer;
+- other sequence or value-based offline-RL systems.
+
+The common contract preserves chronological state construction, action identity, reward timing, next-state semantics, truncation metadata, and planner credit boundaries.
+
+For peer-reviewed foundations, frontier literature, explicit implementation relationships and external adapters, see [the canonical research map](FRONTIER_2026.md). For independent evidence and promotion, see [benchmark governance](REAL_WORLD_BENCHMARKS.md).
 
 ## Implementation map
 

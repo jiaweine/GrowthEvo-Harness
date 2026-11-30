@@ -76,6 +76,8 @@ The current fingerprint schema is `growthevo.high-power-canary-plan.v3`. It bind
 
 ## Frozen CUPED variance reduction
 
+Method reference: Deng, Xu, Kohavi & Walker, [WSDM 2013](https://doi.org/10.1145/2433396.2433413). The continuous-safety literature includes Howard et al., [The Annals of Statistics 2021](https://doi.org/10.1214/20-AOS1991). These references do not automatically validate this repository's combined protocol; calibration, boundedness, look schedule and stopping guarantees must match the implemented contracts. See [research bibliography](FRONTIER_2026.md#peer-reviewed-foundations).
+
 `FrozenCUPEDSpec` supports pre-exposure variance reduction for the primary metric:
 
 ```text

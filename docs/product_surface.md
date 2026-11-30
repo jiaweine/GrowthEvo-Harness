@@ -13,11 +13,11 @@ GrowthEvo turns the research harness into a runnable growth operating system wit
 ## Implemented surface
 
 - Responsive Growth OS with KPI cockpit, Opportunity Map, Campaign Studio, Experiment Center, Execution Center, approvals, Agent Harness, Evolution Lab, data plane, and realtime decision console.
-- Growth Agent sidecar that compiles natural-language goals into typed claims (`FACT / ESTIMATE / HYPOTHESIS / IDEA`) and structured artifacts.
+- Task-first Agent OS workspace: controlled first-party execution, explicit consent, browser receipts, persisted checkpoints, and a separate strategy-planning mode for typed claims (`FACT / ESTIMATE / HYPOTHESIS / IDEA`) and structured artifacts.
 - Stable FastAPI contract under `/api/*`.
 - Reference decision boundary with Action Registry validation, consent/frequency/budget/context-freshness guards, request-bound idempotency, and behavior-propensity logging.
 - Installable PWA and responsive phone layout.
-- Expo / React Native companion for KPI, campaign health, and evidence-aware approvals.
+- Expo / React Native companion for Agent OS, Customer 360, KPI, campaigns and evidence-aware approvals. Web and native clients share the same authenticated task API; native browser-dependent actions require an actual Web receipt.
 - GitHub Pages demo mode and strict API mode using the same Web product surface.
 
 The realtime endpoint is intentionally identified as `reference-contract`. It validates product semantics and audit contracts but does **not** replace the repository's locked CATE/OPE/Safe-PI policy stack.
@@ -56,7 +56,7 @@ Desktop Web / PWA                 Expo Mobile
                  Safe PI / Evidence
 ```
 
-Reference product state is intentionally per-app and bounded. Durable production state remains an adapter boundary.
+Without a database, reference product state is per-app and bounded. With PostgreSQL configured, business state and scoped Agent checkpoints, idempotent effects, and evolution records use the existing shared persistence layer. A failed configured database is not silently replaced by memory.
 
 ## Decision contract
 
@@ -79,14 +79,14 @@ Stable Action Registry IDs include `NO_TREATMENT`, `free_shipping`, `coupon_10`,
 - Repeating the same approval decision is idempotent.
 - Attempting a different decision after finalization returns HTTP 409 instead of overwriting audit history.
 - Campaign draft reference state and decision/idempotency caches are bounded.
-- Independent `create_app()` instances do not share mutable decision/campaign/approval state.
+- Independent in-memory `create_app()` instances do not share mutable state; configured PostgreSQL instances share persisted business and scoped Agent records.
 - API responses are not browser-cacheable.
 - Production business APIs fail closed until production readiness is satisfied.
 - Agent, Harness, and Policy are represented by stable semantic IDs in product state and audit views.
 
 ## Production boundary
 
-`GROWTHEVO_MODE=production` requires both active durable persistence and active authentication/identity. Configuration variables alone do not count as active adapters. The reference runtime deliberately remains not-ready until those adapters are implemented and initialized.
+`GROWTHEVO_MODE=production` requires both active durable persistence and active authentication/identity. Configuration variables alone do not count as active adapters. The runtime remains not-ready until configured persistence and identity adapters have actually initialized; production mode does not fall back to demo state.
 
 ## PWA and transport behavior
 
@@ -125,6 +125,15 @@ POST /api/approvals/{id}/decision
 GET  /api/harness/runs
 GET  /api/evolution/candidates
 POST /api/agent/plan
+POST /api/agent/request-id
+POST /api/agent/run
+GET  /api/agent/runs
+GET  /api/agent/runs/{run_id}
+GET  /api/agent/runs/{run_id}/progress
+GET  /api/agent/runs/{run_id}/events
+POST /api/agent/runs/{run_id}/resume
+POST /api/agent/runs/{run_id}/cancel
+POST /api/agent/runs/{run_id}/ui-confirmation
 GET  /api/actions
 POST /api/decide
 GET  /api/decisions/recent
@@ -164,6 +173,6 @@ The **数据驱动运营** workspace (route `#growthOps`) requires a configured 
 
 Creation forms refresh from the backend after successful writes. Customer attributes and segment predicates accept scalar JSON. Journey creative selection determines the channel; synthetic creatives and offers cannot be selected for a business journey. Marketing consent defaults to false. The personalization budget and frequency defaults are zero, and exposure confirmation requires the operator to select the decision and explicitly attest to an actual exposure. An operator assertion is not an independent provider receipt.
 
-The UI intentionally does not expose privileged delivery-submission or receipt credentials. Queued tasks are not delivered messages. Experiment reports are observational, and offline evidence cannot override the established promotion authority. Experiment creation currently supports two arms; the API supports more. No delete or edit API is invented for immutable entities. The mobile companion remains a separate limited surface.
+The UI intentionally does not expose privileged delivery-submission or receipt credentials. Queued tasks are not delivered messages. Experiment reports are observational, and offline evidence cannot override the established promotion authority. Experiment creation currently supports two arms; the API supports more. No delete or edit API is invented for immutable entities. Native Agent OS and Customer 360 are connected to the shared API; complex growth-operations orchestration remains desktop-first.
 
 Browser acceptance is wired into Product Persistence CI: create a customer, segment, creative, offer, journey and experiment through forms; activate, ingest an event, process a task, verify persisted queued status, stop the journey and verify suppression; revoke consent and verify the persisted profile.

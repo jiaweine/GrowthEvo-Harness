@@ -26,7 +26,7 @@ GrowthEvo-Harness provides an integrated causal decision and product runtime for
 | **Durable state** | PostgreSQL-backed business state plus principal-scoped Agent checkpoints, idempotent draft effects, policy archives and evaluation leases; migrations, restart recovery and multi-replica checks |
 | **Production authentication** | Explicit OIDC/JWKS trust contract with signed bearer verification, issuer/audience/expiry validation and fail-closed IdP outage handling |
 | **Web / PWA** | Responsive Growth OS UI, real-browser API integration, strict outage UI, installable PWA shell |
-| **Mobile** | Expo / React Native companion app with official Expo compatibility check, TypeScript gate and production HTTPS transport |
+| **Mobile** | Expo / React Native Agent OS and Customer 360, shared API, official Expo compatibility check, TypeScript and Android debug APK build; native device interaction and iOS acceptance remain separate |
 | **Self-hosting** | Pinned Docker Compose runtime, loopback API default, guarded PostgreSQL backup/restore and clean-database recovery CI |
 | **Security / supply chain** | CodeQL gate, Sigstore authority verification, SLSA build provenance, PyPI PEP 740 provenance |
 
@@ -133,24 +133,32 @@ The merge path currently verifies:
 
 Core stress additionally checks large-batch CATE/OPE/Safe-PI workloads and numerical invariants.
 
-## Deployment boundary
+## Acceptance and deployment boundary
 
-Two repository-hosted administrator actions are still external to code:
+The capability snapshot describes repository implementation and the corresponding CI contracts, not a blanket claim that every feature has passed production acceptance. Evaluate the exact candidate commit before merging or releasing. The release checklist remains authoritative for packaging, owner decisions and repository governance.
+
+Acceptance also requires native Android/iOS interaction testing, real model-provider evaluation, and deployment-owned customer data, authorization, consent, budget, outcome streams and signing identities. Long-term cross-device conversation memory, autonomous background scheduling, full enterprise tenant isolation and automatic production promotion are not established by the current implementation. Never infer real provider connectivity, causal lift or production promotion from deterministic fixtures.
+
+Repository-hosted administrator actions are tracked separately:
 
 - issue #63: activate the audited `main` ruleset with the required CI evidence gates;
 - issue #137: enable GitHub Pages with GitHub Actions as the publishing source and verify a real deployment.
 
-External product providers, real customer data, real model credentials and real promotion evidence remain deployment-owned. The repository does not fabricate those states.
+Check the live settings and linked issues before declaring either administrator action complete; green repository CI alone does not prove branch protection or a published Pages deployment. See [release checklist](RELEASE_CHECKLIST.md) and [governance audit](repository_governance_audit.md).
 
-## Related documentation
+## Documentation map
 
-- `docs/PROJECT_COMPLETION.md`
-- `docs/SELF_HOSTING.md`
-- `docs/repository_governance_audit.md`
-- `docs/FRONTIER_ALGORITHM_STACK.md`
-- `docs/REAL_WORLD_BENCHMARKS.md`
-- `docs/OBD_ISOLATED_EXPORT.md`
-- `docs/LOCKED_OPE_RUN.md`
-- `docs/LOCKED_TARGETING_RUN.md`
-- `docs/deployment_architecture.md`
-- `docs/performance_testing.md`
+Read by role: product engineers start with architecture and Agent OS; researchers start with the research map and algorithm contracts; experiment owners start with the benchmark and promotion protocols. The research map owns bibliographic records, algorithm documentation owns formulas, and benchmark documentation owns empirical results. Do not duplicate literature lists, mathematical contracts or frozen metrics into parallel versioned documents.
+
+This page is the single implementation-status and acceptance-boundary summary. Detailed contracts live in the existing domain documents.
+
+| Topic | Authoritative documentation |
+| --- | --- |
+| Product and interaction | [Product surface](product_surface.md), [Design system](DESIGN_SYSTEM.md), [Growth operations](GROWTH_OPERATIONS.md), [Mobile](../apps/mobile/README.md) |
+| Agent and model runtime | [Agent OS, execution and planning](AGENT_OPERATING_SYSTEM.md), [Provider runtime](llm_provider_runtime.md), [LLM proposal plane](llm_proposal_plane.md) |
+| Algorithms and architecture | [Algorithm specification](ALGORITHM.md), [Runtime architecture](ARCHITECTURE.md), [Research foundations and frontier literature](FRONTIER_2026.md) |
+| Evidence and experiments | [Real-world benchmarks](REAL_WORLD_BENCHMARKS.md), [Evidence acceptance](EVIDENCE_ACCEPTANCE.md), [Research rerun policy](RESEARCH_RERUN_POLICY.md), [Locked OPE](LOCKED_OPE_RUN.md), [Locked targeting](LOCKED_TARGETING_RUN.md), [OBD export](OBD_ISOLATED_EXPORT.md) |
+| Deployment | [Self-hosting](SELF_HOSTING.md), [Deployment architecture](deployment_architecture.md), [Authentication](authentication.md), [Persistence](durable_persistence.md), [Performance testing](performance_testing.md) |
+| Release and governance | [Release checklist](RELEASE_CHECKLIST.md), [Repository governance](repository_governance_audit.md), [Promotion authority](governed_promotion_authority.md) |
+
+Maintain these documents in place. Keep accepted research artifacts, protocol identifiers and historical changelog entries intact; they are evidence, not parallel product versions.

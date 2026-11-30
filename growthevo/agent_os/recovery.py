@@ -34,12 +34,17 @@ class RecoverableOperator(GrowthOperator):
         return result
 
     async def run(self, goal: str, *, allow_drafts: bool = False,
-                  max_steps: int | None = None, run_id: str | None = None) -> dict[str, Any]:
+                  max_steps: int | None = None, run_id: str | None = None,
+                  request_id: str | None = None) -> dict[str, Any]:
+        if request_id is not None:
+            import re
+            if run_id is not None or re.fullmatch(r"[a-f0-9]{32}", request_id) is None:
+                raise ValueError("invalid new run correlation identifier")
         if run_id is None:
             if max_steps is not None and not 1 <= max_steps <= 8:
                 raise ValueError("max_steps outside server limit")
             policy = self.evolution.snapshot()
-            run_id = "op_" + uuid4().hex[:16]
+            run_id = "op_" + (request_id or uuid4().hex[:16])
             state = {
                 "goal": goal, "allow_drafts": allow_drafts, "policy": policy,
                 "max_steps": min(max_steps or policy["step_budget"], policy["step_budget"]),

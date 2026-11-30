@@ -27,6 +27,8 @@ class AgentPlanRequest(RequestModel):
 
 
 class AgentRunRequest(RequestModel):
+    # Correlation only; never an identity, resume credential, or overwrite key.
+    request_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
     goal: str = Field(min_length=3, max_length=4000)
     allow_draft_writes: StrictBool = False
     max_steps: int | None = Field(default=None, ge=1, le=8)

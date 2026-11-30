@@ -82,6 +82,9 @@ class MemoryAgentBackend:
                 self.create(scope, "effects", key[2], {"result": result, "fingerprint": draft_fingerprint(arguments)})
             if self._items[key]["value"]["fingerprint"] != draft_fingerprint(arguments):
                 raise ExecutionConflict("effect key cannot be reused for different arguments")
+            # The effect can commit before the operator writes its next checkpoint.
+            # Record the irreversible fact while the same run lock is held.
+            row["public"]["has_draft_write"] = True
             return deepcopy(self._items[key]["value"]["result"])
 
 
@@ -151,7 +154,12 @@ class RunJournal:
         def save(row, now):
             assert_lease(row, lease, now)
             row["private"] = deepcopy(state)
+            # A checkpoint can lag a committed effect (e.g. crash or tool error).
+            # Never erase a previously committed draft from the public trace.
+            had_draft_write = bool(row["public"].get("has_draft_write"))
             row["public"] = deepcopy(trace)
+            if had_draft_write:
+                row["public"]["has_draft_write"] = True
             row["lease_until"] = now + self.LEASE_SECONDS
             if trace["status"] != "running":
                 row["lease"], row["lease_until"] = None, 0
@@ -187,6 +195,36 @@ class RunJournal:
 
     def recent(self, limit: int = 30) -> list[dict[str, Any]]:
         return [self._public(row) for row in self.backend.scan(self.scope, "runs", limit)]
+
+    def summaries(self, limit: int = 30) -> list[dict[str, Any]]:
+        """Scoped, bounded task directory; never expose checkpoint context or UI tokens."""
+        result = []
+        for row in self.backend.scan(self.scope, "runs", limit):
+            public = self._public(row)
+            events = row.get("events", [])
+            result.append({
+                "run_id": public["run_id"],
+                "status": public["status"],
+                "tool_calls": public.get("tool_calls", 0),
+                "durability": self.durability,
+                "resumable": public["resumable"],
+                "has_draft_write": bool(public.get("has_draft_write")),
+                "started_at": events[0]["at"] if events else None,
+                "updated_at": events[-1]["at"] if events else None,
+            })
+        return result
+
+    def progress(self, run_id: str) -> dict[str, Any]:
+        """One atomic snapshot for polling; never expose private state or UI tokens."""
+        row = self.backend.get(self.scope, "runs", run_id)
+        public = self._public(row)
+        events = row.get("events", [])
+        return {"run_id": run_id, "status": public["status"],
+                "tool_calls": public.get("tool_calls", 0),
+                "steps": public.get("steps", []),
+                "resumable": public["resumable"], "durability": self.durability,
+                "event_count": len(events),
+                "last_event": deepcopy(events[-1]) if events else None}
 
     def events(self, run_id: str) -> list[dict[str, Any]]:
         return deepcopy(self.backend.get(self.scope, "runs", run_id)["events"])

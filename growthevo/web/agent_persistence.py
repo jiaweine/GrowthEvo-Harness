@@ -93,14 +93,25 @@ class PostgresAgentBackend:
             if cached is not None:
                 if cached["payload"]["fingerprint"] != draft_fingerprint(arguments):
                     raise ExecutionConflict("effect key cannot be reused for different arguments")
-                return deepcopy(cached["payload"]["result"])
-            # Same shape as the existing product draft, with no external sends.
-            item = campaign_draft_payload(**arguments)
-            conn.execute("INSERT INTO growthevo_campaigns (id, payload) VALUES (%s, %s)",
-                         (item["id"], self.store._jsonb(item)))
-            conn.execute(
-                """INSERT INTO growthevo_agent_state (owner_scope, collection, item_id, payload)
-                   VALUES (%s, 'effects', %s, %s)""",
-                (scope, key, self.store._jsonb({"result": item, "fingerprint": draft_fingerprint(arguments)})),
-            )
+                item = cached["payload"]["result"]
+            else:
+                # Same shape as the existing product draft, with no external sends.
+                item = campaign_draft_payload(**arguments)
+                conn.execute("INSERT INTO growthevo_campaigns (id, payload) VALUES (%s, %s)",
+                             (item["id"], self.store._jsonb(item)))
+                conn.execute(
+                    """INSERT INTO growthevo_agent_state (owner_scope, collection, item_id, payload)
+                       VALUES (%s, 'effects', %s, %s)""",
+                    (scope, key, self.store._jsonb({"result": item, "fingerprint": draft_fingerprint(arguments)})),
+                )
+            # Publish the committed-write fact atomically with the draft and effect,
+            # so cancellation before the next checkpoint cannot hide the write.
+            payload = run["payload"]
+            if not payload["public"].get("has_draft_write"):
+                payload["public"]["has_draft_write"] = True
+                conn.execute(
+                    """UPDATE growthevo_agent_state SET payload=%s, revision=revision+1, updated_at=now()
+                       WHERE owner_scope=%s AND collection='runs' AND item_id=%s""",
+                    (self.store._jsonb(payload), scope, run_id),
+                )
         return deepcopy(item)

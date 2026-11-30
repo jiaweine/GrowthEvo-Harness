@@ -832,6 +832,7 @@ def create_app() -> Any:
             request.goal,
             allow_drafts=request.allow_draft_writes,
             max_steps=request.max_steps,
+            request_id=request.request_id,
         )
 
     @app.post("/api/agent/runs/{run_id}/ui-confirmation", tags=["agent"])
@@ -847,11 +848,35 @@ def create_app() -> Any:
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
+    @app.get("/api/agent/runs", tags=["agent"])
+    def agent_run_directory(limit: int = Query(default=30, ge=1, le=100),
+                            authorization: str | None = Header(default=None)) -> dict[str, Any]:
+        traces, _, _, _ = authorized_execution(authorization)
+        return {"items": [] if settings.synthetic_data else traces.summaries(limit),
+                "limit": limit, "durability": traces.durability,
+                "mode": "demo" if settings.synthetic_data else "api"}
+
     @app.get("/api/agent/runs/{run_id}", tags=["agent"])
     def agent_run_detail(run_id: str, authorization: str | None = Header(default=None)) -> dict[str, Any]:
         traces, _, _, _ = authorized_execution(authorization)
         try:
             return traces.result(run_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="run not found") from exc
+
+    @app.post("/api/agent/request-id", tags=["agent"])
+    def agent_request_id(authorization: str | None = Header(default=None)) -> dict[str, str]:
+        """Issue a correlation identifier without creating a task or granting authority."""
+        from uuid import uuid4
+
+        authorized_execution(authorization)
+        return {"request_id": uuid4().hex}
+
+    @app.get("/api/agent/runs/{run_id}/progress", tags=["agent"])
+    def agent_run_progress(run_id: str, authorization: str | None = Header(default=None)) -> dict[str, Any]:
+        traces, _, _, _ = authorized_execution(authorization)
+        try:
+            return traces.progress(run_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="run not found") from exc
 

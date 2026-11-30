@@ -246,8 +246,12 @@ def test_pages_builder_packages_all_product_assets() -> None:
     assert "isApi(url)" in service_worker
     assert "url.origin!==SCOPE.origin||isApi(url)" in service_worker
     assert "networkFirst(request)" in service_worker
-    assert "caches.match(request)" in service_worker
-    assert "hit||caches.match" not in service_worker
+    assert "const CACHE='growthevo-shell:'+SCOPE.href" in service_worker
+    assert "(await caches.open(CACHE)).match(request)" in service_worker
+    assert "caches.open(CACHE).then(cache=>cache.match(ROOT))" in service_worker
+    assert "keys.filter(key=>key!==CACHE)" not in service_worker
+    assert "SHELL.has(request.url)" in service_worker
+    assert "caches.match(" not in service_worker
 
 
 def test_mutable_dashboard_fields_are_html_escaped() -> None:

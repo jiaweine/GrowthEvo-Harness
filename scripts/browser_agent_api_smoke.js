@@ -28,12 +28,19 @@
 
     document.querySelector('[data-route="agent"]').click();
     const input = document.querySelector('#agent-input');
+    check(document.querySelector('#aw-history-toggle').getAttribute('aria-expanded')!==null,'history drawer is not accessible');
+    check(document.querySelector('#aw-context-toggle').getAttribute('aria-expanded')!==null,'inspector is not accessible');
+    check(!document.querySelector('#agent-attach, #agent-file-input'),'unsupported upload must not exist');
+    document.querySelector('#agent-draft-consent').checked=true;
     input.value = '查看当前工作区';
     document.querySelector('#agent-form').requestSubmit();
     const unavailable = await waitFor(() => Boolean(document.querySelector('#agent-body [data-agent-run-status="model_unavailable"]')));
     check(unavailable, 'unconfigured execution must report no model and no actions');
+    check(!document.querySelector('#agent-draft-consent').checked,'consent carried over after the request');
     document.querySelector('#agent-mode').click();
     check(document.querySelector('#agent-mode').textContent.includes('策略模式'), 'failed to switch to conservative planner');
+    check(document.querySelector('#aw-mode').textContent.includes('策略模式'),'workspace mode did not update');
+    check(document.querySelector('#agent-draft-consent').disabled,'strategy mode exposed draft authorization');
     input.value = '为新用户首购设计一个可验证的增长方案';
     document.querySelector('#agent-form').requestSubmit();
     const rendered = await waitFor(() => document.querySelectorAll('.agent-plan-card').length >= 2);

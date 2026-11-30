@@ -57,7 +57,7 @@ export function isSimulatorFallback(): boolean {
   return __DEV__ && !configuredBase?.trim();
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function request<T>(path: string, init?: RequestInit, timeoutMs = REQUEST_TIMEOUT_MS): Promise<T> {
   const controller = new AbortController();
   const upstream = init?.signal;
   const abortFromUpstream = () => controller.abort();
@@ -65,7 +65,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     if (upstream.aborted) controller.abort();
     else upstream.addEventListener("abort", abortFromUpstream, { once: true });
   }
-  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const headers = new Headers(init?.headers ?? {});
     if (!headers.has("Accept")) headers.set("Accept", "application/json");
@@ -82,10 +82,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       const detail = (await response.text()).slice(0, 600);
       throw new Error(`GrowthEvo API ${response.status}: ${detail}`);
     }
-    return response.json() as Promise<T>;
+    return await response.json() as T;
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") {
-      const reason = upstream?.aborted ? "cancelled" : `timed out after ${REQUEST_TIMEOUT_MS}ms`;
+      const reason = upstream?.aborted ? "cancelled" : `timed out after ${timeoutMs}ms`;
       throw new Error(`GrowthEvo API request ${reason}`);
     }
     throw error;
@@ -152,4 +152,61 @@ export function updateCustomer(id: string, attributes: Customer["attributes"], c
   return request<Customer>("/api/growth/customers/" + encodeURIComponent(id) + "/update", {
     method: "POST", body: JSON.stringify({ attributes, consent, expected_revision }),
   });
+}
+
+export type AgentStep = {
+  tool: string; outcome: string; effect?: string; section?: string;
+  navigation?: string; ui_command?: string; ui_confirmation?: string;
+  draft?: { id: string; status: string };
+};
+export type AgentEvent = { sequence: number; type: string; at: number; status: string; tool_calls: number };
+export type AgentSummary = {
+  run_id: string; status: string; tool_calls: number; durability: string;
+  resumable: boolean; has_draft_write: boolean; started_at: number | null; updated_at: number | null;
+};
+export type AgentRun = {
+  run_id?: string; status: string; message: string; steps: AgentStep[]; tool_calls?: number;
+  durability: string; resumable?: boolean; has_draft_write?: boolean;
+  ui_actions?: { step_index: number; kind: string; target: string; status?: string }[];
+};
+export type AgentProgress = {
+  run_id: string; status: string; tool_calls: number; steps: AgentStep[];
+  resumable: boolean; durability: string; event_count: number; last_event: AgentEvent | null;
+};
+export type AgentDirectory = { items: AgentSummary[]; mode: "demo" | "api"; durability: string; limit: number };
+export type AgentPlan = {
+  run_id?: string; artifacts?: { type: string; title?: string }[];
+  claims?: { type: string; text?: string }[];
+  next_gate?: string; planner_audit?: { accepted?: boolean; used_llm?: boolean; reason?: string };
+};
+export type AgentPlanInput = { goal: string; primary_metric: string; budget_limit: number | null; guardrails: string[] };
+export function getAgentDirectory(signal?: AbortSignal) {
+  return request<AgentDirectory>("/api/agent/runs?limit=30", {signal});
+}
+export function getAgentRequestId(signal?: AbortSignal) {
+  return request<{request_id: string}>("/api/agent/request-id", {method:"POST", signal});
+}
+export function getAgentRun(id: string, signal?: AbortSignal) {
+  return request<AgentRun>("/api/agent/runs/"+encodeURIComponent(id), {signal});
+}
+export function getAgentEvents(id: string, signal?: AbortSignal) {
+  return request<AgentEvent[]>("/api/agent/runs/"+encodeURIComponent(id)+"/events", {signal});
+}
+export function getAgentProgress(id: string, signal?: AbortSignal) {
+  return request<AgentProgress>("/api/agent/runs/"+encodeURIComponent(id)+"/progress", {signal});
+}
+export function runAgent(goal: string, request_id: string, allow_draft_writes: boolean, signal?: AbortSignal) {
+  return request<AgentRun>("/api/agent/run", {method:"POST",body:JSON.stringify({goal,request_id,allow_draft_writes}),signal},90_000);
+}
+export function resumeAgent(id: string, allow_draft_writes: boolean, signal?: AbortSignal) {
+  return request<AgentRun>("/api/agent/runs/"+encodeURIComponent(id)+"/resume", {method:"POST",body:JSON.stringify({allow_draft_writes}),signal},90_000);
+}
+export function cancelAgent(id: string, signal?: AbortSignal) {
+  return request<AgentRun>("/api/agent/runs/"+encodeURIComponent(id)+"/cancel", {method:"POST",signal});
+}
+export function planAgent(input: AgentPlanInput, signal?: AbortSignal) {
+  return request<AgentPlan>("/api/agent/plan", {method:"POST",body:JSON.stringify(input),signal},30_000);
+}
+export function getAgentTools(signal?: AbortSignal) {
+  return request<{name:string;effect:string;description?:string}[]>("/api/agent/tools", {signal});
 }
