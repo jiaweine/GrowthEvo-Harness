@@ -143,7 +143,7 @@ jobs:
           chrome="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
           "$chrome" --headless=new --no-sandbox --disable-dev-shm-usage --remote-debugging-address=127.0.0.1 --remote-debugging-port=9223 --user-data-dir="$(mktemp -d)" --window-size=1536,1024 'http://127.0.0.1:8767/#agent' >/tmp/agent-workspace-chrome.log 2>&1 &
           browser_pid=$!
-          if ! timeout 150 node --experimental-websocket scripts/browser_agent_workspace_e2e.mjs; then
+          if ! timeout 150 node --experimental-websocket --experimental-strip-types scripts/browser_agent_workspace_e2e.mjs; then
             cat /tmp/agent-fixture.log /tmp/agent-workspace-chrome.log
             exit 1
           fi
