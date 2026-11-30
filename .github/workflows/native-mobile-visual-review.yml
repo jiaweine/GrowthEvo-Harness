@@ -18,6 +18,16 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: "3.12"
+      - name: Select JDK 17 and install Expo Android toolchain
+        run: |
+          set -euo pipefail
+          test -x "$JAVA_HOME_17_X64/bin/java"
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          printf 'JAVA_HOME=%s\n' "$JAVA_HOME" >> "$GITHUB_ENV"
+          printf '%s\n' "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+          java -version
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.1.12297006' 'cmake;3.22.1'
       - name: Install product and build native Android debug app
         env:
           EXPO_PUBLIC_GROWTHEVO_API: http://127.0.0.1:8765
@@ -30,15 +40,17 @@ jobs:
           npm run typecheck
           npx expo prebuild --platform android --no-install
           cd android
-          ./gradlew :app:assembleDebug --no-daemon -PreactNativeArchitectures=x86_64
+          ./gradlew --version
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace -Dorg.gradle.java.home="$JAVA_HOME" -PreactNativeArchitectures=x86_64
+          test -s app/build/outputs/apk/debug/app-debug.apk
       - name: Boot Android emulator
         run: |
           set -euo pipefail
           sudo chmod a+rw /dev/kvm
-          sdkmanager 'system-images;android-35;google_apis;x86_64'
-          echo no | avdmanager create avd --force --name growthevo-review --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
+          sdkmanager 'system-images;android-36;google_apis;x86_64'
+          echo no | avdmanager create avd --force --name growthevo-review --package 'system-images;android-36;google_apis;x86_64' --device pixel_6
           "$ANDROID_HOME/emulator/emulator" -avd growthevo-review -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot > /tmp/emulator.log 2>&1 &
-          adb wait-for-device
+          timeout 180 adb wait-for-device
           for attempt in $(seq 1 120); do
             if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
             sleep 2
@@ -61,11 +73,12 @@ jobs:
           (cd apps/mobile && npx expo start --localhost --port 8081) >/tmp/native-metro.log 2>&1 &
           metro=$!
           trap 'kill "$api" "$metro" 2>/dev/null || true' EXIT
-          for port in 8765 8081; do
+          for endpoint in http://127.0.0.1:8765/api/growth/customer-directory http://127.0.0.1:8081/status; do
             for attempt in $(seq 1 60); do
-              if curl -fsS "http://127.0.0.1:$port/$(if [ "$port" = 8765 ]; then echo api/growth/customer-directory; else echo status; fi)" >/dev/null; then break; fi
+              if curl -fsS "$endpoint" >/dev/null; then break; fi
               sleep 1
             done
+            curl -fsS "$endpoint" >/dev/null
           done
           adb reverse tcp:8765 tcp:8765
           adb reverse tcp:8081 tcp:8081
@@ -116,7 +129,11 @@ jobs:
           capture("customer-directory", "演示客户 01")
           tap("演示客户 01")
           capture("customer-profile", "行为活跃度")
-          adb("shell", "input", "swipe", "540", "1860", "540", "850", "450")
+          for _ in range(4):
+              adb("shell", "input", "swipe", "540", "1860", "540", "850", "450")
+              time.sleep(.6)
+              if any("RFM" in n.get("text", "") for n in nodes()):
+                  break
           capture("customer-value", "RFM")
           (root / "capture.json").write_text(json.dumps({
               "source_commit": os.environ["GITHUB_SHA"],
