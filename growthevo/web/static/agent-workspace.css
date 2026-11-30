@@ -199,3 +199,6 @@ body.agent-workspace-route.sidebar-collapsed .app-shell{grid-template-columns:64
  .aw-composer-mount .composer-tools{margin-top:5px;padding-top:5px}
  .aw-conversations,.aw-participants{width:100%;max-width:100%;box-shadow:none}
 }
+
+.agent-progress-detail{font-size:11px;line-height:1.6;color:var(--muted);padding:6px 2px 0;overflow-wrap:anywhere}
+.aw-messages .agent-pending-row .agent-pending{color:var(--accent);font-size:13px}
