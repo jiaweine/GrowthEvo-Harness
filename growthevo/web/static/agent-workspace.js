@@ -71,10 +71,11 @@ function clearAgentWorkspaceSession(){
 function updateAgentWorkspaceMode(){
   const mode=$('#aw-mode'),hint=$('#aw-mode-hint'),consent=$('#agent-draft-consent'),label=consent?.closest('label');
   const strategy=agentModeIndex===1;
+  const options=$('#agent-plan-options');if(options)options.hidden=!strategy;
   if(mode){mode.textContent=strategy?'策略模式 ▾':'执行模式 ▾';mode.setAttribute('aria-label',strategy?'当前策略模式，切换执行模式':'当前执行模式，切换策略模式');mode.disabled=Boolean(agentRequestController);}
   if(hint)hint.textContent=useDemo?'演示模式 · 不调用真实模型':strategy?'生成建议与实验方案，不执行工具':'读取工作区、调用受控工具，写入草案需单次授权';
-  if(label)label.hidden=strategy;
-  if(consent){if(strategy)consent.checked=false;consent.disabled=strategy||Boolean(agentRequestController);}
+  if(label)label.hidden=strategy||useDemo;
+  if(consent){if(strategy||useDemo)consent.checked=false;consent.disabled=strategy||useDemo||Boolean(agentRequestController);}
   const runtime=$('#aw-runtime');if(runtime){runtime.textContent=$('.online-text')?.textContent||'连接待确认';runtime.title=$('.online-text')?.title||'';}
 }
 function setAwPanel(name,show){
@@ -124,7 +125,7 @@ async function inspectAgentWorkspaceRun(id){
     target.innerHTML='<div class="aw-inspector-head"><span class="aw-kicker">服务端运行记录</span><strong>'+esc(awStatus(run.status))+'</strong><small>'+esc(id)+'</small></div>'+
       '<p class="aw-result-message">'+esc(agentOperationMessage(run.status,run.message||''))+'</p>'+
       '<div class="aw-run-stats"><div><small>工具步骤</small><strong>'+steps.length+'</strong></div><div><small>草案写入</small><strong>'+(run.has_draft_write?'有记录':'无记录')+'</strong></div></div>'+
-      '<h3>操作步骤</h3>'+(steps.length?'<ol class="aw-step-list">'+steps.map(step=>'<li><strong>'+esc(AGENT_TOOL_LABELS[step.tool]||'受控操作')+'</strong><small>'+esc(agentStepOutcomeLabel(step))+'</small></li>').join('')+'</ol>':'<p class="aw-empty">尚无已记录工具步骤</p>')+
+      '<h3>操作步骤</h3>'+(steps.length?'<ol class="aw-step-list">'+steps.map(step=>'<li><div><strong>'+esc(AGENT_TOOL_LABELS[step.tool]||'受控操作')+'</strong>'+(agentStepContext(step)?'<small class="agent-step-context">'+esc(agentStepContext(step))+'</small>':'')+'</div><small>'+esc(agentStepOutcomeLabel(step))+'</small></li>').join('')+'</ol>':'<p class="aw-empty">尚无已记录工具步骤</p>')+
       '<details class="aw-audit"><summary>审计事件（'+logs.length+'）</summary>'+logs.slice(-30).map(event=>'<div><span>'+esc(event.type)+'</span><small>'+esc(awTime(event.at))+' · '+esc(awStatus(event.status))+'</small></div>').join('')+'</details>'+
       '<p class="aw-muted">查看历史不会重放工具或自动授权。已完成写入不能通过停止撤销。</p>'+
       (pending?'<button type="button" class="aw-quick" id="aw-confirm-run">执行待确认的界面操作</button>':'')+
@@ -208,7 +209,10 @@ async function renderAgentWorkspace(){
   if(awRunId&&contextOpen==='true')void inspectAgentWorkspaceRun(awRunId);
 }
 render=async function renderWithAgentWorkspace(){
-  if(state.route==='agent'){++routeRenderEpoch;return renderAgentWorkspace();}
+  if(state.route==='agent'){
+    if(!useDemo&&(runtimeAvailability==='auth_required'||runtimeAvailability==='unavailable')){restoreAgentPortal();return preWorkspaceRender();}
+    ++routeRenderEpoch;return renderAgentWorkspace();
+  }
   restoreAgentPortal();return preWorkspaceRender();
 };
 go=function routeWithAgentWorkspace(route){
