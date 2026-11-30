@@ -10,7 +10,7 @@ jobs:
   capture:
     if: github.ref == 'refs/heads/docs/native-mobile-visual-review'
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     permissions:
       contents: write
     steps:
@@ -34,6 +34,45 @@ jobs:
           printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
           printf '%s\n' "$(dirname "$manager")" "$sdk/platform-tools" "$sdk/emulator" >> "$GITHUB_PATH"
           "$manager" 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.1.12297006' 'cmake;3.22.1'
+      - name: Boot Android emulator
+        run: |
+          set -euo pipefail
+          emulator="$ANDROID_HOME/emulator/emulator"
+          test -x "$emulator"
+          command -v adb
+          command -v avdmanager
+          command -v sdkmanager
+          # API 35 supports this app's minSdk; the compile/target SDK remains 36.
+          sdkmanager 'system-images;android-35;google_apis;x86_64'
+          avdmanager create avd --force --name growthevo-review --package 'system-images;android-35;google_apis;x86_64' --device pixel_6 <<< no
+          "$emulator" -version
+          "$emulator" -list-avds
+          acceleration=()
+          if [ -c /dev/kvm ]; then
+            sudo chmod a+rw /dev/kvm
+          fi
+          if ! "$emulator" -accel-check; then
+            echo "KVM unavailable; use software CPU emulation for this screenshot job."
+            acceleration=(-accel off)
+          fi
+          adb start-server
+          "$emulator" -avd growthevo-review -port 5554 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot "${acceleration[@]}" > /tmp/emulator.log 2>&1 &
+          emulator_pid=$!
+          for attempt in $(seq 1 180); do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              tail -n 100 /tmp/emulator.log
+              exit 1
+            fi
+            if [ "$(timeout 8 adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1 ]; then break; fi
+            sleep 3
+          done
+          test "$(timeout 10 adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb -s emulator-5554 shell wm size 1080x2340
+          adb -s emulator-5554 shell wm density 420
+          adb -s emulator-5554 shell input keyevent 82
+          adb -s emulator-5554 shell settings put global window_animation_scale 0
+          adb -s emulator-5554 shell settings put global transition_animation_scale 0
+          adb -s emulator-5554 shell settings put global animator_duration_scale 0
       - name: Install product and build native Android debug app
         env:
           EXPO_PUBLIC_GROWTHEVO_API: http://127.0.0.1:8765
@@ -49,25 +88,6 @@ jobs:
           ./gradlew --version
           ./gradlew :app:assembleDebug --no-daemon --stacktrace -Dorg.gradle.java.home="$JAVA_HOME" -PreactNativeArchitectures=x86_64
           test -s app/build/outputs/apk/debug/app-debug.apk
-      - name: Boot Android emulator
-        run: |
-          set -euo pipefail
-          sudo chmod a+rw /dev/kvm
-          sdkmanager 'system-images;android-36;google_apis;x86_64'
-          echo no | avdmanager create avd --force --name growthevo-review --package 'system-images;android-36;google_apis;x86_64' --device pixel_6
-          "$ANDROID_HOME/emulator/emulator" -avd growthevo-review -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot > /tmp/emulator.log 2>&1 &
-          timeout 180 adb wait-for-device
-          for attempt in $(seq 1 120); do
-            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
-            sleep 2
-          done
-          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
-          adb shell wm size 1080x2340
-          adb shell wm density 420
-          adb shell input keyevent 82
-          adb shell settings put global window_animation_scale 0
-          adb shell settings put global transition_animation_scale 0
-          adb shell settings put global animator_duration_scale 0
       - name: Run native app with isolated demo API
         env:
           EXPO_PUBLIC_GROWTHEVO_API: http://127.0.0.1:8765
@@ -99,7 +119,7 @@ jobs:
           root.mkdir(parents=True, exist_ok=True)
 
           def adb(*args):
-              return subprocess.check_output(["adb", *args])
+              return subprocess.check_output(["adb", "-s", "emulator-5554", *args], timeout=30)
 
           def nodes():
               adb("shell", "uiautomator", "dump", "/sdcard/window.xml")
@@ -167,4 +187,5 @@ jobs:
         if: failure()
         run: |
           tail -n 100 /tmp/native-demo.log /tmp/native-metro.log /tmp/emulator.log 2>/dev/null || true
-          adb logcat -d -s ReactNativeJS AndroidRuntime 2>/dev/null | tail -n 100 || true
+          timeout 10 adb devices -l || true
+          timeout 15 adb -s emulator-5554 logcat -d -s ReactNativeJS AndroidRuntime 2>/dev/null | tail -n 100 || true
