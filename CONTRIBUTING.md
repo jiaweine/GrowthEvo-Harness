@@ -42,7 +42,7 @@ Useful review questions include:
 - Is uncertainty aligned with the quantity it is intended to describe?
 - Which deterministic or synthetic regression test protects the new behavior?
 
-When multiple credible methods exist, the canonical library choice follows `docs/FRONTIER_ALGORITHM_STACK.md`. Real-data winners are selected through the corresponding locked validation protocol.
+When multiple credible methods exist, the canonical library choice follows `docs/ALGORITHM.md`. Real-data winners are selected through the corresponding locked validation protocol.
 
 ## Real-world benchmark changes
 

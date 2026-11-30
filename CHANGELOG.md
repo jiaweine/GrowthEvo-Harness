@@ -6,6 +6,8 @@ Notable GrowthEvo-Harness changes are recorded here. The current development lin
 
 ### Product maintenance
 
+- Consolidate duplicate completion, canonical algorithm stack and strategy planning documents into the existing implementation status, algorithm and Agent OS specifications. Keep one documentation map and preserve accepted evidence unchanged.
+
 - Keep stable GrowthEvo product names, routes and source paths; update existing implementations rather than copying numbered generations.
 - Remove the unsupported hidden attachment control and its unused event handlers, retire superseded product screenshots, align existing documentation with the shared Agent API and persistence, and isolate the PWA shell cache to its own scope.
 

@@ -194,7 +194,8 @@ Nightfall 以深海军蓝为底、以青色表达焦点，用一致的信息层�
 - [Nightfall 设计与交互规范](docs/DESIGN_SYSTEM.md)
 - [增长运营与执行边界](docs/GROWTH_OPERATIONS.md)
 - [技术架构](docs/ARCHITECTURE.md)
-- [实现状态与研究组件](docs/IMPLEMENTATION_STATUS.md)
+- [实现状态、验收边界与完整文档索引](docs/IMPLEMENTATION_STATUS.md)
+- [算法规范](docs/ALGORITHM.md) · [Agent OS 执行与规划](docs/AGENT_OPERATING_SYSTEM.md)
 - [安全政策](SECURITY.md) · [贡献指南](CONTRIBUTING.md) · [问题与建议](https://github.com/jiaweine/GrowthEvo-Harness/issues)
 
 </details>
