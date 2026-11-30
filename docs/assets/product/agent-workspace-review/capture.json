@@ -1,0 +1,58 @@
+{
+  "source_commit": "5c05b20911f3c36b10b3531145104f030013781d",
+  "product_commit": "ec8fdccdf6b87a3e58062b71d735f5173488a5ba",
+  "mode": "isolated API + PostgreSQL; deterministic model fixture",
+  "viewports": {
+    "desktop": [
+      1536,
+      1024
+    ],
+    "mobile_web": [
+      390,
+      844
+    ]
+  },
+  "rendered_chinese_fonts": {
+    "desktop-workspace": [
+      {
+        "familyName": "Noto Sans CJK SC",
+        "postScriptName": "NotoSansCJKsc-Regular",
+        "isCustomFont": false,
+        "glyphCount": 13
+      }
+    ],
+    "desktop-inspector": [
+      {
+        "familyName": "Noto Sans CJK SC",
+        "postScriptName": "NotoSansCJKsc-Regular",
+        "isCustomFont": false,
+        "glyphCount": 13
+      }
+    ],
+    "mobile-task": [
+      {
+        "familyName": "Noto Sans CJK SC",
+        "postScriptName": "NotoSansCJKsc-Regular",
+        "isCustomFont": false,
+        "glyphCount": 13
+      }
+    ],
+    "mobile-history": [
+      {
+        "familyName": "Noto Sans CJK SC",
+        "postScriptName": "NotoSansCJKsc-Regular",
+        "isCustomFont": false,
+        "glyphCount": 13
+      }
+    ],
+    "mobile-inspector": [
+      {
+        "familyName": "Noto Sans CJK SC",
+        "postScriptName": "NotoSansCJKsc-Regular",
+        "isCustomFont": false,
+        "glyphCount": 13
+      }
+    ]
+  },
+  "note": "actual Chromium UI; no production model or real customer data"
+}
