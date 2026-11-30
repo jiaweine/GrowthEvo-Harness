@@ -151,5 +151,17 @@ try{
   assert.equal((await mobile.getAgentRun(mobileId)).status,"completed");
   assert.ok((await mobile.getAgentEvents(mobileId)).some(event=>event.type==="browser_receipt"));
   assert.equal((await api("/api/campaigns")).filter(c=>c.name===mobileGoal&&c.status==="Draft").length,1);
-  console.log("AGENT_WORKSPACE_POSTGRES_BROWSER_PASS",runId,cancelId,mobileId);
+  // A change initiated from a second device must update the open Web
+  // inspector without a manual refresh or a replay of the operation.
+  const syncGoal=marker+"_cross_device_cancel_draft";
+  const syncRequest=(await mobile.getAgentRequestId()).request_id;
+  const syncId="op_"+syncRequest;
+  assert.equal((await mobile.runAgent(syncGoal,syncRequest,false)).status,"needs_consent");
+  await evaluate("go('agent')");
+  await evaluate("inspectAgentWorkspaceRun("+JSON.stringify(syncId)+")");
+  await wait("!!document.querySelector('#aw-resume-run')","cross-device paused task inspector");
+  assert.equal((await mobile.cancelAgent(syncId)).status,"cancelled");
+  await wait("document.querySelector('.aw-inspector-head strong')?.textContent==='已停止' && !document.querySelector('#aw-resume-run')","automatic cross-device cancellation update");
+  assert.equal((await api("/api/campaigns")).filter(c=>c.name===syncGoal).length,0);
+  console.log("AGENT_WORKSPACE_POSTGRES_BROWSER_PASS",runId,cancelId,mobileId,syncId);
 }finally{ws.close()}
