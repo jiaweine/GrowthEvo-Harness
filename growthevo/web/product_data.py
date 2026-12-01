@@ -116,7 +116,7 @@ class ReferenceProductState:
         return {
             "project": {
                 "name": "GrowthEvo",
-                "tagline": "因果驱动的增长操作系统",
+                "tagline": "因果驱动的增长智能体框架",
                 "status": "operational-demo",
                 "surface": "growth-os",
             },

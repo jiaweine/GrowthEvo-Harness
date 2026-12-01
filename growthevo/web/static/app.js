@@ -51,11 +51,11 @@ function renderAgentOsHero(){
   if(!view||view.querySelector('.os-hero'))return;
   const hero=document.createElement('section');
   hero.className='os-hero';
-  hero.setAttribute('aria-label','智能体操作系统与递归自进化');
+  hero.setAttribute('aria-label','智能体执行与递归自进化');
   hero.innerHTML='<div class="os-hero-copy"><div class="os-eyebrow"><span class="os-signal"></span> 智能增长 · 受控操作工作区</div>'
     +'<h2>从指令，到真实行动。<br><em>从执行，到持续进化。</em></h2>'
     +'<p>让 AI 在受控工作空间内观察、选择工具、执行与校验；用真实轨迹发现可改进的策略，经过独立评测再推广。</p>'
-    +'<div class="os-hero-actions"><button class="os-cta" type="button" id="os-start-agent">启动智能体操作 <span>↗</span></button>'
+    +'<div class="os-hero-actions"><button class="os-cta" type="button" id="os-start-agent">打开智能体工作台 <span>↗</span></button>'
     +'<button class="os-cta-secondary" type="button" id="os-open-evolution">查看进化中心 <span>↗</span></button></div></div>'
     +'<div class="os-flow" aria-label="执行与进化闭环">'
     +'<span class="os-flow-heading">操作闭环 <b>● 过程可追溯</b></span>'

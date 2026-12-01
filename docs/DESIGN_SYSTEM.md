@@ -2,9 +2,9 @@
 
 ## 不是“更亮的赛博”，而是更清晰的控制台
 
-GrowthEvo 是一个 Agent Operating System，核心不是聊天本身，而是**目标、可执行能力、证据、状态、权限与进化**。产品布局按重要性排列：**Agent OS → Evolution Lab → 业务增长工作区 → 审批和基础设施**。
+GrowthEvo 是一个增长智能体框架（Growth Agent Harness），核心不是聊天本身，而是**目标、可执行能力、证据、状态、权限与进化**。产品布局按重要性排列：**Agent Workspace → Evolution Lab → 业务增长工作区 → 审批和基础设施**。
 
-Nightfall 是为现有 Web 工作台开发的全站渐进式视觉层，源文件为 growthevo/web/static/cyber-surface.css，覆盖既有 layout、dashboard、agent、product-pages 和 responsive CSS，不复制业务表单或路由逻辑。桌面与移动端的导航都把 Agent OS 和自进化放在前两位。
+Nightfall 是为现有 Web 工作台开发的全站渐进式视觉层，源文件为 growthevo/web/static/cyber-surface.css，覆盖既有 layout、dashboard、agent、product-pages 和 responsive CSS，不复制业务表单或路由逻辑。桌面与移动端的导航都把 Agent Workspace 和自进化放在前两位。
 
 ## 可追踪的设计参考
 
@@ -34,7 +34,7 @@ Nightfall 是为现有 Web 工作台开发的全站渐进式视觉层，源文�
 
 ## 交互规范
 
-1. 主菜单与移动菜单首位是 Agent OS、自进化中心；主页也有任务入口和进化路径说明。
+1. 主菜单与移动菜单首位是 Agent Workspace、自进化中心；主页也有任务入口和进化路径说明。
 2. 任务引导是可以点击并填入真实任务的交互组件，点击即生效，没有空壳按钮。
 3. 运行记录只显示真正的受控工具动作、校验与失败状态；没有产出就不标称完成。
 4. Campaign Draft 必须经过用户明确同意；发布、Canary 推广与审批不由模型自动进行。
@@ -96,7 +96,7 @@ Nightfall 是为现有 Web 工作台开发的全站渐进式视觉层，源文�
 统一读取 API `GET /api/growth/customers/{customer_id}/features` 复用画像的同一计算函数，返回 `observed-v1` 特征版本、计算时刻、来源、行为特征、动态标签及 RFM。它是按需计算的在线特征接口，不是完整物化 Feature Store；没有历史 point-in-time 快照、特征注册/训练管线或模型发布。仍继承有界事件历史查询，超限失败而不是部分计算。
 
 
-### Agent OS：客户特征与人群分析
+### Agent Workspace：客户特征与人群分析
 
 沿用现有 ToolRegistry、模型工具选择、执行检查点、浏览器回执与草案授权机制。数据库可用时注册 `growth.feature_catalog`（固定特征定义）与 `growth.audience_insights`（只读汇总）。模型只能查询指定来源的全体客户或已保存人群，不能提交任意条件、客户 ID、外部身份或原始事件查询。工作空间从已认证身份推导，而非模型参数；未配置 PostgreSQL 时不注册工具，不回退到虚假业务数据。
 
@@ -143,7 +143,7 @@ Nightfall 是为现有 Web 工作台开发的全站渐进式视觉层，源文�
 
 在原自进化中心追加独立的「增长策略改进」面板，保留既有智能体操作策略候选、独立离线评测及发布权限。增长比较的转化诊断、ESS 或成本不是智能体任务成功率，禁止混入 OperatorPolicy 的测量或自动推广。仅使用当前认证工作空间已最终冻结的 observed 比较报告；拒绝模拟、未完成及跨工作空间来源。分析固定诊断规则，包括入库来源、弱重叠、决策特征、迟到结果、样本量/ESS、分歧样本、正负或不确定诊断以及较高名义成本。建议是调查任务而非已证明根因或新模型参数。正向诊断仍需要独立验证；不允许发布。
 
-来源比较 ID、计划与报告摘要、规则协议、建议摘要和处理历史持久化；同一来源报告及协议幂等。只允许人工从 pending_review 记录调查请求或驳回，要求理由与当前修订号，现有事务锁防止并发覆盖；无重新开放、策略修改或自动执行接口。历史建议不代表来源策略当前仍可用于发布。新增 /api/growth/evolution/analyze、/candidates 列表及详情、/candidates/{id}/review；列表仍为有界扫描，面板读取最近 20 条。尚无自动重新训练、独立验证执行、真实成本模型、策略部署与回滚；既有 Agent OS EvolutionAuthority 保持原有独立权限。 
+来源比较 ID、计划与报告摘要、规则协议、建议摘要和处理历史持久化；同一来源报告及协议幂等。只允许人工从 pending_review 记录调查请求或驳回，要求理由与当前修订号，现有事务锁防止并发覆盖；无重新开放、策略修改或自动执行接口。历史建议不代表来源策略当前仍可用于发布。新增 /api/growth/evolution/analyze、/candidates 列表及详情、/candidates/{id}/review；列表仍为有界扫描，面板读取最近 20 条。尚无自动重新训练、独立验证执行、真实成本模型、策略部署与回滚；既有 Agent Harness EvolutionAuthority 保持原有独立权限。 
 
 
 ### Customer 360 · 桌面与移动端共用客户洞察
