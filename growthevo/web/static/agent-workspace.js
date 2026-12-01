@@ -1,4 +1,4 @@
-/* Agent OS cockpit: a real three-pane workspace, not fabricated chat history. */
+/* Agent Workspace: a real three-pane workspace, not fabricated chat history. */
 /* Localized tool names are presentation-only; the server still controls permissions. */
 const WORKSPACE_TOOL_LABELS={
   'workspace.read':'读取工作区',
@@ -117,7 +117,7 @@ async function renderAgentWorkspace(){
     '<aside class="aw-conversations" aria-label="智能体会话"><div class="aw-panel-title"><strong>会话记录</strong><button id="aw-new-session" type="button" aria-label="新建会话" title="新建会话">＋</button></div>'+
     '<p class="aw-muted">本次浏览器会话 · 不同步服务器历史</p><div id="agent-workspace-threads"></div>'+
     '<div class="aw-conversation-footer"><strong>当前工作区</strong><p>会话内容保存在当前页面内存中。智能体单次请求不会自动继承其他会话历史。</p></div></aside>'+
-    '<section class="aw-chat"><header class="aw-chat-head"><div class="aw-identity"><span class="aw-agent-icon">✦</span><div><strong>智能体助手</strong><small>智能体操作系统 · '+(useDemo?'演示模式':'实时工作区')+'</small></div></div>'+
+    '<section class="aw-chat"><header class="aw-chat-head"><div class="aw-identity"><span class="aw-agent-icon">✦</span><div><strong>智能体工作台</strong><small>Agent Workspace · '+(useDemo?'演示模式':'实时工作区')+'</small></div></div>'+
     '<div class="aw-head-actions"><button id="aw-mode" type="button">切换执行 / 策略</button><button id="aw-evolution" type="button">自进化中心 ↗</button></div></header>'+
     '<div class="aw-messages" id="aw-chat-mount"></div><div class="aw-composer-mount" id="aw-form-mount"></div>'+
     '<p class="aw-chat-disclaimer">仅可使用已授权的第一方操作。审批、发送和发布必须由人确认；任务失败不会显示为成功。</p></section>'+

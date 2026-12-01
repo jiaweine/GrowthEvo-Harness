@@ -1,6 +1,6 @@
 # GrowthEvo-Harness · Implementation Status
 
-**Priority capabilities:** [Agent Operating System + Recursive Evolution](AGENT_OPERATING_SYSTEM.md). The model chooses constrained first-party tools and continues only after browser actions report their observations. Configured PostgreSQL stores principal-scoped execution checkpoints, fenced/idempotent draft effects, candidates and shared evaluation claims across restarts and replicas. Development without PostgreSQL remains process-local. Independent evaluation and trusted approval still gate adoption; production self-editing and high-risk autonomous execution are not claimed.
+**Priority capabilities:** [Agent Harness + Recursive Evolution](AGENT_OPERATING_SYSTEM.md). The model chooses constrained first-party tools and continues only after browser actions report their observations. Configured PostgreSQL stores principal-scoped execution checkpoints, fenced/idempotent draft effects, candidates and shared evaluation claims across restarts and replicas. Development without PostgreSQL remains process-local. Independent evaluation and trusted approval still gate adoption; production self-editing and high-risk autonomous execution are not claimed.
 
 
 GrowthEvo-Harness provides an integrated causal decision and product runtime for incremental user growth. The implementation combines causal effect estimation, constrained policy improvement, off-policy evaluation, locked evidence, guarded LLM proposals, durable product state, production authentication, browser/mobile product surfaces, and self-host recovery.

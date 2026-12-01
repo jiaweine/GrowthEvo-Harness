@@ -1,4 +1,4 @@
-"""First-party operating system agent and evidence-gated evolution."""
+"""First-party growth agent harness and evidence-gated evolution."""
 
 from .operator import AgentTraceStore, GrowthOperator, GrowthTools, ToolDenied
 from .evolution import EvolutionAuthority, EvolutionCandidate, OperatorPolicy

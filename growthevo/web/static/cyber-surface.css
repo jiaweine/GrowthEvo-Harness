@@ -259,7 +259,7 @@ body.sidebar-collapsed .brand-name:after{color:#e3fcfa}
 }
 
 
-/* Agent OS mission control: content-first hero, no decorative stock imagery. */
+/* Agent Workspace hero: content-first hero, no decorative stock imagery. */
 .os-hero{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(230px,.75fr);gap:0;min-height:258px;margin:0 0 28px;border:1px solid #355b66;border-radius:17px;overflow:hidden;background:
   radial-gradient(ellipse at 17% 0%,rgba(62,177,179,.13),transparent 57%),
   linear-gradient(105deg,#152636,#0c1827 75%);box-shadow:0 24px 54px rgba(0,0,0,.17)}

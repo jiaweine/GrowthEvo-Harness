@@ -1,6 +1,6 @@
 # GrowthEvo Product Surface
 
-GrowthEvo turns the research harness into a runnable growth operating system without weakening the causal, audit, safety, or evidence boundaries already present in the repository.
+GrowthEvo turns the research harness into a runnable growth agent platform without weakening the causal, audit, safety, or evidence boundaries already present in the repository.
 
 ## Product principles
 

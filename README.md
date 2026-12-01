@@ -2,20 +2,20 @@
 
 # GrowthEvo
 
-### The Agent Operating System for Growth
+### The Growth Agent Harness
 
 **让客户成为决策的起点，让证据成为进化的依据。**
 
-增长智能体操作系统，将客户洞察、因果决策、业务执行与持续改进连接在同一个工作空间。
+增长智能体框架，将客户洞察、因果决策、业务执行与持续改进连接在同一个工作空间。
 
 [产品理念](#产品理念) · [产品体验](#产品体验) · [核心能力](#核心能力) · [研究证据](#研究证据) · [快速开始](#快速开始)
 
 </div>
 
 <p align="center">
-  <img src="docs/assets/product/current/agent.png" alt="GrowthEvo Agent OS 智能体工作台，Nightfall 深色界面" width="100%" />
+  <img src="docs/assets/product/current/agent.png" alt="GrowthEvo Agent Workspace 智能体工作台，Nightfall 深色界面" width="100%" />
 </p>
-<p align="center"><sub>Agent OS · 实际浏览器截图 · 示例工作空间</sub></p>
+<p align="center"><sub>Agent Workspace · 历史浏览器实拍（界面文案为旧版） · 示例工作空间</sub></p>
 
 ## 产品理念
 
@@ -23,7 +23,7 @@
 
 当客户数据、决策模型、执行工具和效果评估分散在不同系统中，团队往往知道发生了什么，却很难回答下一步为什么值得做。GrowthEvo 将这些环节组织成一个连续的工作过程：理解真实客户，选择有依据的行动，在授权范围内执行，用可复核的反馈指导改进。
 
-**Agent OS 负责推进工作，Evolution Engine 负责组织改进；Customer Intelligence 与 Decision Intelligence 为两者提供共同的业务上下文。**
+**Agent Harness 负责推进工作，Evolution Engine 负责组织改进；Customer Intelligence 与 Decision Intelligence 为两者提供共同的业务上下文。**
 
 <p align="center">
   <img src="docs/assets/product/growth-system.svg" alt="GrowthEvo 产品工作模型：理解客户、决策、执行与学习" width="100%" />
@@ -81,11 +81,11 @@ Web 与原生 Expo App 共享 Customer 360 API。连接相同服务并使用同�
 
 <sub>上图是 390 × 844 的移动浏览器实拍，并非原生 App 截图。原生实现已通过依赖、类型及共享 API 验证，仍需真机视觉验收；当前为刷新同步，非推送式实时同步。</sub>
 
-[桌面 Demo 实拍](docs/assets/product/customer360-review/customer360-desktop-demo.png) · [客户模块截图来源](docs/assets/product/customer360-review/capture.json) · [Agent OS 截图来源](docs/assets/product/current/capture.json) · [移动端使用指南](apps/mobile/README.md)
+[桌面 Demo 实拍](docs/assets/product/customer360-review/customer360-desktop-demo.png) · [客户模块截图来源](docs/assets/product/customer360-review/capture.json) · [Agent Workspace 截图来源](docs/assets/product/current/capture.json) · [移动端使用指南](apps/mobile/README.md)
 
 ## 核心能力
 
-### 01 / Agent OS — 从意图到行动
+### 01 / Agent Harness — 从意图到行动
 
 **不止于回答，而是推进得到授权的工作。**
 
@@ -180,9 +180,9 @@ docker compose up -d --build
 curl --fail http://127.0.0.1:8765/api/ready
 ```
 
-使用 PostgreSQL + API 模式运行客户、运营与证据工作流，配置模型服务后使用 Agent OS。生产环境须配置 OIDC/JWKS、HTTPS 和必要的渠道授权。移动端连接同一 API；生产身份目前支持 HTTPS 下内存中的短期访问令牌，完整原生登录与续期流程仍待完善。
+使用 PostgreSQL + API 模式运行客户、运营与证据工作流，配置模型服务后使用 Agent Workspace（智能体工作台）。生产环境须配置 OIDC/JWKS、HTTPS 和必要的渠道授权。移动端连接同一 API；生产身份目前支持 HTTPS 下内存中的短期访问令牌，完整原生登录与续期流程仍待完善。
 
-[部署指南](docs/SELF_HOSTING.md) · [移动端运行](apps/mobile/README.md) · [模型接入](docs/llm_provider_runtime.md) · [Agent OS 使用说明](docs/AGENT_OPERATING_SYSTEM.md)
+[部署指南](docs/SELF_HOSTING.md) · [移动端运行](apps/mobile/README.md) · [模型接入](docs/llm_provider_runtime.md) · [Agent Workspace 使用说明](docs/AGENT_OPERATING_SYSTEM.md)
 
 <details>
 <summary><strong>设计语言、实现边界与技术文档</strong></summary>

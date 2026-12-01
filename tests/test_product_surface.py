@@ -22,14 +22,24 @@ def test_nightfall_surface_and_agent_first_navigation_are_real_assets() -> None:
     assert "cyber-surface.css" in styles
     assert '"cyber-surface.css"' in build
     assert "./assets/cyber-surface.css" in service_worker
-    assert "智能体操作系统" in index
+    assert "增长智能体工作台" in index
+    assert "增长智能体框架" in index
     assert "data-route" in app
     assert "renderAgentOsHero" in app
     pages = (STATIC / "pages.js").read_text(encoding="utf-8")
     assert "document.querySelectorAll(\'#agent-body [data-agent-prompt]\')" in pages
-    assert "Agent Operating System" not in index or "Agent OS" in index
+    assert "智能体工作台" in data
+    workspace = (STATIC / "agent-workspace.js").read_text(encoding="utf-8")
+    assert "Agent Workspace" in workspace
+    assert "智能体工作台" in workspace
+    manifest = (STATIC / "manifest.webmanifest").read_text(encoding="utf-8")
+    assert "Growth Agent Workspace" in manifest
+    for source in (index, data, app, pages, workspace, manifest):
+        assert "智能体操作系统" not in source
+        assert "Agent Operating System" not in source
+        assert "Agent OS" not in source
     assert "run_9081" not in app
-    assert "Agent OS mission control" in theme
+    assert "Agent Workspace hero" in theme
     assert "prefers-reduced-motion:reduce" in theme
     assert "const NAV=[['agent'" in data
     assert "['evolution','runtime','自进化中心']" in data
